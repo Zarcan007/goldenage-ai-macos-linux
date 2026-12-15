@@ -1,0 +1,12 @@
+version: 0.1.9
+files:
+  - url: Golden-Age-AI-Linux-x86_64-0.1.9.AppImage
+    sha512: tWOBg9jAqqi5kidhO4+lKorFHM2Xs3rHfZuzoFEatyl8kD9P3haGEX9A1YbnuUnUL2vBwx6NRFD5OLb5hoSCRw==
+    size: 179915703
+    blockMapSize: 187339
+  - url: Golden-Age-AI-Linux-amd64-0.1.9.deb
+    sha512: H4MeHeF0RmaYNpEdI6s4Nv/2SYfCaESA2fEyRp6nCWBnymuc1p47S7SlEyIR1nyQOw6jQ+pbXuaCemmOS30CaQ==
+    size: 182730748
+path: Golden-Age-AI-Linux-x86_64-0.1.9.AppImage
+sha512: tWOBg9jAqqi5kidhO4+lKorFHM2Xs3rHfZuzoFEatyl8kD9P3haGEX9A1YbnuUnUL2vBwx6NRFD5OLb5hoSCRw==
+releaseDate: '2026-12-15T17:12:25.362Z'

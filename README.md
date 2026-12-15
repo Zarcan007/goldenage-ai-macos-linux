@@ -1,5 +1,10 @@
-# Golden Age AI for macOS and Linux
+# Golden Age AI macOS ve Linux
 
-This repository is intended for macOS and Linux distributions of [Golden Age AI](https://github.com/goldenage-interactive/goldenage-ai).
+Golden Age AI 0.1.9 sürümünün macOS ve Linux paketleri.
 
-The original repository currently provides a Windows installer only. No macOS or Linux source code or build artifacts were available to add here, so there are no installers in this repository yet. The Windows `.exe` cannot be used on macOS or Linux. This repository will need the app's source code and platform-specific build outputs before it can provide those releases.
+- macOS ARM64: `.zip`
+- Linux x64: `.AppImage` ve `.deb`
+
+Arayüz ve uygulama sürümü 0.1.9 Windows sürümüyle aynıdır. Yalnızca macOS/Linux native llama.cpp ve Stable Diffusion motorları eklenmiştir.
+
+Güncelleme kontrolü bu repository’nin v0.1.9 release manifestlerini kullanır. Gelecek sürümlerde macOS/Linux paketleri aynı sürüm numarasıyla eklenecektir.

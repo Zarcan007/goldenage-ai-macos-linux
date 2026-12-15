@@ -1,0 +1,56 @@
+{
+  "name": "golden-age-ai",
+  "productName": "Golden Age AI",
+  "version": "0.1.9",
+  "description": "Çevrimdışı çalışan yapay zekâ asistanı",
+  "author": {
+    "name": "Golden Age Interactive",
+    "email": "contact@goldenage-interactive.com"
+  },
+  "homepage": "https://github.com/goldenage-interactive/goldenage-ai",
+  "main": "src/main.js",
+  "private": true,
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "onnxruntime-node": "1.31.1"
+  },
+  "devDependencies": {
+    "electron": "^39.2.7",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "ai.goldenage.desktop",
+    "productName": "Golden Age AI",
+    "publish": {
+      "provider": "github",
+      "owner": "Zarcan007",
+      "repo": "goldenage-ai-macos-linux"
+    },
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor",
+        "to": "."
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": ["dmg", "zip"],
+      "artifactName": "Golden-Age-AI-macOS-${arch}-${version}.${ext}",
+      "identity": null
+    },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "category": "Utility",
+      "artifactName": "Golden-Age-AI-Linux-${arch}-${version}.${ext}",
+      "maintainer": "Golden Age Interactive <contact@goldenage-interactive.com>",
+      "icon": "src/icon.png"
+    }
+  }
+}
