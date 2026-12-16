@@ -201,28 +201,36 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  publish:
+  commit-installers:
     needs: [source, linux, macos]
     if: needs.source.outputs.skip != 'true'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: "*-release"
           path: release-assets
           merge-multiple: true
-      - name: Create platform release
+      - name: Add installers to repository
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.source.outputs.version }}
         run: |
           set -euo pipefail
-          files=()
-          while IFS= read -r -d '' file; do files+=("$file"); done < <(find release-assets -type f ! -name builder-debug.yml -print0)
-          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${VERSION}" >/dev/null 2>&1; then
-            gh release delete "$VERSION" --yes --cleanup-tag --repo "$GITHUB_REPOSITORY"
-          fi
-          gh release create "$VERSION" "${files[@]}" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Golden Age AI ${VERSION} – macOS and Linux" \
-            --notes "macOS Apple Silicon DMG and Linux x64 DEB/AppImage installers built from the matching upstream Windows release. The AppImage installer script is also included."
+          version="${VERSION#v}"
+          destination="downloads/${VERSION}"
+          mkdir -p "$destination"
+          cp release-assets/Golden-Age-AI-macOS-"arm64-${version}.dmg" "$destination/"
+          cp release-assets/Golden-Age-AI-Linux-amd64-"${version}".deb "$destination/"
+          cp release-assets/Golden-Age-AI-Linux-x86_64-"${version}".AppImage "$destination/"
+          cp release-assets/install-appimage.sh release-assets/golden-age-ai.png "$destination/"
+          cp README.md README.md.tmp
+          sed -E "s#downloads/v[0-9]+\\.[0-9]+\\.[0-9]+/#downloads/${VERSION}/#g; s#-0\\.[0-9]+\\.[0-9]+\\.(dmg|deb|AppImage)#-${version}.\\1#g" README.md.tmp > README.md
+          rm README.md.tmp
+          git lfs install --local
+          git lfs track "*.dmg" "*.deb" "*.AppImage"
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add .gitattributes README.md "$destination"
+          git commit -m "Add Golden Age AI ${VERSION} platform installers"
+          git push
