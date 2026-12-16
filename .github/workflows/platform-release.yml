@@ -243,5 +243,7 @@ jobs:
             release-assets/*.blockmap \
             release-assets/install-appimage.sh \
             release-assets/golden-age-ai.png \
+            --repo "$GITHUB_REPOSITORY" \
+            --target main \
             --title "Golden Age AI ${VERSION} — macOS and Linux" \
             --notes-file release-notes.md
