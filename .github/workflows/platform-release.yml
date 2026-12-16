@@ -139,7 +139,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: linux-release
-          path: dist/*
+          path: |
+            dist/Golden-Age-AI-Linux-*.AppImage
+            dist/Golden-Age-AI-Linux-*.deb
+            dist/latest-linux.yml
+            dist/*.blockmap
+            dist/install-appimage.sh
+            dist/golden-age-ai.png
           if-no-files-found: error
           retention-days: 1
 
@@ -187,7 +193,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: macos-release
-          path: dist/*
+          path: |
+            dist/Golden-Age-AI-macOS-*.dmg
+            dist/Golden-Age-AI-macOS-*.zip
+            dist/latest-mac.yml
+            dist/*.blockmap
           if-no-files-found: error
           retention-days: 1
 
@@ -209,6 +219,9 @@ jobs:
           set -euo pipefail
           files=()
           while IFS= read -r -d '' file; do files+=("$file"); done < <(find release-assets -type f ! -name builder-debug.yml -print0)
+          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${VERSION}" >/dev/null 2>&1; then
+            gh release delete "$VERSION" --yes --cleanup-tag --repo "$GITHUB_REPOSITORY"
+          fi
           gh release create "$VERSION" "${files[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --title "Golden Age AI ${VERSION} – macOS and Linux" \
