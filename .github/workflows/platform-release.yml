@@ -115,9 +115,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p vendor/llama/{cpu,vulkan} vendor/sd/{cpu,vulkan} native
-          llama_url="$(curl -fsSL https://api.github.com/repos/ggerganov/llama.cpp/releases/latest | jq -r '.assets[] | select(.name | test("bin-ubuntu-x64\\.tar\\.gz$")) | .browser_download_url' | head -n1)"
-          sd_url="$(curl -fsSL https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/latest | jq -r '.assets[] | select(.name | test("Linux-Ubuntu-24\\.04-x86_64\\.zip$")) | .browser_download_url' | head -n1)"
-          test -n "$llama_url" && test -n "$sd_url"
+          llama_url="https://github.com/ggml-org/llama.cpp/releases/download/b13335/llama-b13335-bin-ubuntu-x64.tar.gz"
+          sd_url="https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1247-bb5af6a/sd-master-bb5af6a-bin-Linux-Ubuntu-24.04-x86_64.zip"
           curl -fL "$llama_url" -o native/llama.tar.gz
           curl -fL "$sd_url" -o native/sd.zip
           mkdir native/llama native/sd
@@ -158,9 +157,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p vendor/llama/{cpu,vulkan} vendor/sd/{cpu,vulkan} native
-          llama_url="$(curl -fsSL https://api.github.com/repos/ggerganov/llama.cpp/releases/latest | jq -r '.assets[] | select(.name | test("bin-macos-arm64\\.tar\\.gz$")) | .browser_download_url' | head -n1)"
-          sd_url="$(curl -fsSL https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/latest | jq -r '.assets[] | select(.name | test("Darwin.*arm64\\.zip$")) | .browser_download_url' | head -n1)"
-          test -n "$llama_url" && test -n "$sd_url"
+          llama_url="https://github.com/ggml-org/llama.cpp/releases/download/b13335/llama-b13335-bin-macos-arm64.tar.gz"
+          sd_url="https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1247-bb5af6a/sd-master-bb5af6a-bin-Darwin-macOS-26.7.3-arm64.zip"
           curl -fL "$llama_url" -o native/llama.tar.gz
           curl -fL "$sd_url" -o native/sd.zip
           mkdir native/llama native/sd
