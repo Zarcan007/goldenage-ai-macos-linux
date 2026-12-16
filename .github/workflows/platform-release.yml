@@ -1,6 +1,9 @@
 name: Build macOS and Linux releases
 
 on:
+  push:
+    paths:
+      - ".github/workflows/platform-release.yml"
   workflow_dispatch:
     inputs:
       version:
@@ -201,36 +204,44 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  commit-installers:
+  publish-platform-release:
     needs: [source, linux, macos]
     if: needs.source.outputs.skip != 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: "*-release"
           path: release-assets
           merge-multiple: true
-      - name: Add installers to repository
+      - name: Publish installers and updater feeds
         env:
           VERSION: ${{ needs.source.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           version="${VERSION#v}"
-          destination="downloads/${VERSION}"
-          mkdir -p "$destination"
-          cp release-assets/Golden-Age-AI-macOS-"arm64-${version}.dmg" "$destination/"
-          cp release-assets/Golden-Age-AI-Linux-amd64-"${version}".deb "$destination/"
-          cp release-assets/Golden-Age-AI-Linux-x86_64-"${version}".AppImage "$destination/"
-          cp release-assets/install-appimage.sh release-assets/golden-age-ai.png "$destination/"
-          cp README.md README.md.tmp
-          sed -E "s#downloads/v[0-9]+\\.[0-9]+\\.[0-9]+/#downloads/${VERSION}/#g; s#-0\\.[0-9]+\\.[0-9]+\\.(dmg|deb|AppImage)#-${version}.\\1#g" README.md.tmp > README.md
-          rm README.md.tmp
-          git lfs install --local
-          git lfs track "*.dmg" "*.deb" "*.AppImage"
-          git config user.name github-actions[bot]
-          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add .gitattributes README.md "$destination"
-          git commit -m "Add Golden Age AI ${VERSION} platform installers"
-          git push
+          curl -fsSL "https://api.github.com/repos/goldenage-interactive/goldenage-ai/releases/tags/${VERSION}" |
+            jq -r '.body // "Golden Age AI release"' > release-notes.md
+          cat >> release-notes.md <<'NOTES'
+
+          ## macOS and Linux
+
+          This release includes native macOS Apple Silicon and Linux x64 installers. The app checks this release feed for updates and asks before downloading and installing them.
+
+          - macOS: DMG installer (drag Golden Age AI to Applications); updater ZIP and feed
+          - Linux: AppImage (in-app updates) and DEB (package manager); updater feed
+          - AppImage users can install a desktop-menu entry with `install-appimage.sh`.
+          NOTES
+          gh release create "${VERSION}" \
+            "release-assets/Golden-Age-AI-macOS-arm64-${version}.dmg" \
+            "release-assets/Golden-Age-AI-macOS-arm64-${version}.zip" \
+            "release-assets/Golden-Age-AI-Linux-amd64-${version}.deb" \
+            "release-assets/Golden-Age-AI-Linux-x86_64-${version}.AppImage" \
+            release-assets/latest-mac.yml \
+            release-assets/latest-linux.yml \
+            release-assets/*.blockmap \
+            release-assets/install-appimage.sh \
+            release-assets/golden-age-ai.png \
+            --title "Golden Age AI ${VERSION} — macOS and Linux" \
+            --notes-file release-notes.md
