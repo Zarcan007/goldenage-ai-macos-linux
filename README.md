@@ -1,10 +1,17 @@
-# Golden Age AI macOS ve Linux
+# Golden Age AI for macOS and Linux
 
-Golden Age AI 0.1.9 sürümünün macOS ve Linux paketleri.
+This repository packages the original [Golden Age AI](https://github.com/goldenage-interactive/goldenage-ai) app for macOS and Linux. The interface and app version match the upstream Windows release.
 
-- macOS ARM64: `.zip`
-- Linux x64: `.AppImage` ve `.deb`
+Download installers from **Releases**:
 
-Arayüz ve uygulama sürümü 0.1.9 Windows sürümüyle aynıdır. Yalnızca macOS/Linux native llama.cpp ve Stable Diffusion motorları eklenmiştir.
+- macOS Apple Silicon: `.dmg`
+- Linux x64: `.deb` or `.AppImage`
 
-Güncelleme kontrolü bu repository’nin v0.1.9 release manifestlerini kullanır. Gelecek sürümlerde macOS/Linux paketleri aynı sürüm numarasıyla eklenecektir.
+To install the AppImage from a terminal, download the AppImage and `install-appimage.sh` into the same directory, then run:
+
+```sh
+chmod +x install-appimage.sh
+./install-appimage.sh Golden-Age-AI-Linux-x86_64-<version>.AppImage
+```
+
+The script installs the AppImage under `~/.local/opt` and adds an application-menu entry. The app checks this repository for platform-compatible releases. Upstream Windows releases are downloaded, unpacked, and rebuilt here.

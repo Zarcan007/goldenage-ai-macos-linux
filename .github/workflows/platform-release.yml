@@ -1,0 +1,217 @@
+name: Build macOS and Linux releases
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Upstream release tag (for example v0.1.9)
+        required: false
+        type: string
+  schedule:
+    - cron: "17 */6 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      skip: ${{ steps.version.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve upstream release
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          version="${REQUESTED_VERSION}"
+          if [[ -z "$version" ]]; then
+            version="$(curl -fsSL https://api.github.com/repos/goldenage-interactive/goldenage-ai/releases/latest | jq -r .tag_name)"
+          fi
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${version}" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Release ${version} already exists."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Extract app source from upstream Windows installer
+        if: steps.version.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq p7zip-full
+          release="$(curl -fsSL "https://api.github.com/repos/goldenage-interactive/goldenage-ai/releases/tags/${VERSION}")"
+          installer_url="$(jq -r '.assets[] | select(.name | test("Setup.*\\.exe$")) | .browser_download_url' <<<"$release" | head -n1)"
+          test -n "$installer_url"
+          curl -fL "$installer_url" -o upstream-setup.exe
+          7z x -y -oextract upstream-setup.exe >/dev/null
+          app_archive="$(find extract -name app-64.7z -print -quit)"
+          test -n "$app_archive"
+          7z x -y -oapp "$app_archive" >/dev/null
+          asar="$(find app -path '*/resources/app.asar' -print -quit)"
+          test -n "$asar"
+          npx --yes @electron/asar extract "$asar" app-src
+          node <<'NODE'
+          const fs = require('node:fs');
+          for (const [file, binary] of [
+            ['app-src/src/llama-engine.js', 'llama-server'],
+            ['app-src/src/image-engine.js', 'sd-cli'],
+          ]) {
+            let source = fs.readFileSync(file, 'utf8');
+            const old = `const exe = path.join(this.binRoot, variant, '${binary}.exe');`;
+            const replacement = `const name = process.platform === 'win32' ? '${binary}.exe' : '${binary}';\n    const exe = path.join(this.binRoot, variant, name);`;
+            if (source.includes(old)) source = source.replace(old, replacement);
+            if (!source.includes(replacement)) throw new Error(`Could not patch ${file}`);
+            fs.writeFileSync(file, source);
+          }
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          pkg.version = process.env.VERSION.replace(/^v/, '');
+          fs.writeFileSync('package.json', `${JSON.stringify(pkg, null, 2)}\n`);
+          NODE
+          node -e "const fs=require('fs');const p=require('./package.json');p.version=process.env.VERSION.slice(1);fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\\n')"
+          rm -rf extract app upstream-setup.exe
+      - name: Update checked-in source
+        if: steps.version.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add app-src package.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update app source from upstream ${VERSION}"
+            git push
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.skip != 'true'
+        with:
+          name: app-source
+          path: |
+            app-src/**
+            package.json
+          include-hidden-files: true
+          retention-days: 1
+
+  linux:
+    needs: source
+    if: needs.source.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-source
+          path: .
+      - name: Prepare Linux native engines
+        run: |
+          set -euo pipefail
+          mkdir -p vendor/llama/{cpu,vulkan} vendor/sd/{cpu,vulkan} native
+          llama_url="$(curl -fsSL https://api.github.com/repos/ggerganov/llama.cpp/releases/latest | jq -r '.assets[] | select(.name | test("bin-ubuntu-x64\\.tar\\.gz$")) | .browser_download_url' | head -n1)"
+          sd_url="$(curl -fsSL https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/latest | jq -r '.assets[] | select(.name | test("Linux-Ubuntu-24\\.04-x86_64\\.zip$")) | .browser_download_url' | head -n1)"
+          test -n "$llama_url" && test -n "$sd_url"
+          curl -fL "$llama_url" -o native/llama.tar.gz
+          curl -fL "$sd_url" -o native/sd.zip
+          mkdir native/llama native/sd
+          tar -xzf native/llama.tar.gz -C native/llama
+          unzip -q native/sd.zip -d native/sd
+          llama_dir="$(find native/llama -name llama-server -type f -printf '%h\n' | head -n1)"
+          sd_dir="$(find native/sd -name sd-cli -type f -printf '%h\n' | head -n1)"
+          cp -a "$llama_dir/." vendor/llama/cpu/
+          cp -a "$llama_dir/." vendor/llama/vulkan/
+          cp -a "$sd_dir/." vendor/sd/cpu/
+          cp -a "$sd_dir/." vendor/sd/vulkan/
+          chmod +x vendor/llama/{cpu,vulkan}/llama-server vendor/sd/{cpu,vulkan}/sd-cli
+      - name: Build AppImage and DEB
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund
+          npx electron-builder --linux AppImage deb --x64 --publish never
+          cp install-appimage.sh dist/
+          cp app-src/src/icon.png dist/golden-age-ai.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-release
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  macos:
+    needs: source
+    if: needs.source.outputs.skip != 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-source
+          path: .
+      - name: Prepare macOS native engines
+        run: |
+          set -euo pipefail
+          mkdir -p vendor/llama/{cpu,vulkan} vendor/sd/{cpu,vulkan} native
+          llama_url="$(curl -fsSL https://api.github.com/repos/ggerganov/llama.cpp/releases/latest | jq -r '.assets[] | select(.name | test("bin-macos-arm64\\.tar\\.gz$")) | .browser_download_url' | head -n1)"
+          sd_url="$(curl -fsSL https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/latest | jq -r '.assets[] | select(.name | test("Darwin.*arm64\\.zip$")) | .browser_download_url' | head -n1)"
+          test -n "$llama_url" && test -n "$sd_url"
+          curl -fL "$llama_url" -o native/llama.tar.gz
+          curl -fL "$sd_url" -o native/sd.zip
+          mkdir native/llama native/sd
+          tar -xzf native/llama.tar.gz -C native/llama
+          unzip -q native/sd.zip -d native/sd
+          llama_dir="$(find native/llama -name llama-server -type f | head -n1 | xargs dirname)"
+          sd_dir="$(find native/sd -name sd-cli -type f | head -n1 | xargs dirname)"
+          cp -a "$llama_dir/." vendor/llama/cpu/
+          cp -a "$llama_dir/." vendor/llama/vulkan/
+          cp -a "$sd_dir/." vendor/sd/cpu/
+          cp -a "$sd_dir/." vendor/sd/vulkan/
+          chmod +x vendor/llama/{cpu,vulkan}/llama-server vendor/sd/{cpu,vulkan}/sd-cli
+          mkdir -p app-src/src/icon.iconset
+          for pair in "16 16" "16 32" "32 32" "32 64" "128 128" "128 256" "256 256" "256 512" "512 512" "512 1024"; do
+            read -r size pixels <<<"$pair"
+            suffix=""
+            if [[ "$size" != "$pixels" ]]; then suffix="@2x"; fi
+            sips -z "$pixels" "$pixels" app-src/src/icon.png --out "app-src/src/icon.iconset/icon_${size}x${size}${suffix}.png" >/dev/null
+          done
+          iconutil -c icns app-src/src/icon.iconset -o app-src/src/icon.icns
+      - name: Build DMG and updater ZIP
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund
+          npx electron-builder --mac dmg zip --arm64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-release
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [source, linux, macos]
+    if: needs.source.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*-release"
+          path: release-assets
+          merge-multiple: true
+      - name: Create platform release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.source.outputs.version }}
+        run: |
+          set -euo pipefail
+          files=()
+          while IFS= read -r -d '' file; do files+=("$file"); done < <(find release-assets -type f ! -name builder-debug.yml -print0)
+          gh release create "$VERSION" "${files[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Golden Age AI ${VERSION} – macOS and Linux" \
+            --notes "macOS Apple Silicon DMG and Linux x64 DEB/AppImage installers built from the matching upstream Windows release. The AppImage installer script is also included."

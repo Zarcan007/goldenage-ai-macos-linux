@@ -8,7 +8,7 @@
     "email": "contact@goldenage-interactive.com"
   },
   "homepage": "https://github.com/goldenage-interactive/goldenage-ai",
-  "main": "src/main.js",
+  "main": "app-src/src/main.js",
   "private": true,
   "dependencies": {
     "electron-updater": "^6.8.11",
@@ -30,7 +30,7 @@
       "output": "dist"
     },
     "files": [
-      "src/**/*",
+      "app-src/src/**/*",
       "package.json"
     ],
     "extraResources": [
@@ -43,6 +43,7 @@
       "category": "public.app-category.productivity",
       "target": ["dmg", "zip"],
       "artifactName": "Golden-Age-AI-macOS-${arch}-${version}.${ext}",
+      "icon": "app-src/src/icon.icns",
       "identity": null
     },
     "linux": {
@@ -50,7 +51,7 @@
       "category": "Utility",
       "artifactName": "Golden-Age-AI-Linux-${arch}-${version}.${ext}",
       "maintainer": "Golden Age Interactive <contact@goldenage-interactive.com>",
-      "icon": "src/icon.png"
+      "icon": "app-src/src/icon.png"
     }
   }
 }
