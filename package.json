@@ -41,13 +41,19 @@
     ],
     "mac": {
       "category": "public.app-category.productivity",
-      "target": ["dmg", "zip"],
+      "target": [
+        "dmg",
+        "zip"
+      ],
       "artifactName": "Golden-Age-AI-macOS-${arch}-${version}.${ext}",
       "icon": "app-src/src/icon.icns",
       "identity": null
     },
     "linux": {
-      "target": ["AppImage", "deb"],
+      "target": [
+        "AppImage",
+        "deb"
+      ],
       "category": "Utility",
       "artifactName": "Golden-Age-AI-Linux-${arch}-${version}.${ext}",
       "maintainer": "Golden Age Interactive <contact@goldenage-interactive.com>",
