@@ -31,6 +31,7 @@
     },
     "files": [
       "app-src/src/**/*",
+      "app-src/package.json",
       "package.json"
     ],
     "extraResources": [
@@ -47,7 +48,9 @@
       ],
       "artifactName": "Golden-Age-AI-macOS-${arch}-${version}.${ext}",
       "icon": "app-src/src/icon.icns",
-      "identity": null
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
     },
     "linux": {
       "target": [
@@ -58,6 +61,9 @@
       "artifactName": "Golden-Age-AI-Linux-${arch}-${version}.${ext}",
       "maintainer": "Golden Age Interactive <contact@goldenage-interactive.com>",
       "icon": "app-src/src/icon.png"
+    },
+    "toolsets": {
+      "appimage": "1.0.3"
     }
   }
 }

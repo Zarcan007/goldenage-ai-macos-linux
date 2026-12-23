@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - ".github/workflows/platform-release.yml"
+      - "package.json"
+      - "scripts/**"
   workflow_dispatch:
     inputs:
       version:
@@ -37,7 +39,8 @@ jobs:
           fi
           [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${version}" >/dev/null 2>&1; then
+          # A push changes the packaging itself, so it rebuilds even if the release exists.
+          if [[ "$GITHUB_EVENT_NAME" != "push" ]] && gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${version}" >/dev/null 2>&1; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "Release ${version} already exists."
           else
@@ -62,34 +65,18 @@ jobs:
           asar="$(find app -path '*/resources/app.asar' -print -quit)"
           test -n "$asar"
           npx --yes @electron/asar extract "$asar" app-src
-          node <<'NODE'
-          const fs = require('node:fs');
-          for (const [file, binary] of [
-            ['app-src/src/llama-engine.js', 'llama-server'],
-            ['app-src/src/image-engine.js', 'sd-cli'],
-          ]) {
-            let source = fs.readFileSync(file, 'utf8');
-            const old = `const exe = path.join(this.binRoot, variant, '${binary}.exe');`;
-            const replacement = `const name = process.platform === 'win32' ? '${binary}.exe' : '${binary}';\n    const exe = path.join(this.binRoot, variant, name);`;
-            if (source.includes(old)) source = source.replace(old, replacement);
-            if (!source.includes(replacement)) throw new Error(`Could not patch ${file}`);
-            fs.writeFileSync(file, source);
-          }
-          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-          pkg.version = process.env.VERSION.replace(/^v/, '');
-          fs.writeFileSync('package.json', `${JSON.stringify(pkg, null, 2)}\n`);
-          NODE
+          node scripts/patch-source.js
           node -e "const fs=require('fs');const p=require('./package.json');p.version=process.env.VERSION.slice(1);fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\\n')"
           rm -rf extract app upstream-setup.exe
       - name: Update checked-in source
-        if: steps.version.outputs.skip != 'true'
+        if: steps.version.outputs.skip != 'true' && github.ref == 'refs/heads/main'
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add app-src package.json
+          git add app-src/src app-src/package.json package.json
           if ! git diff --cached --quiet; then
             git commit -m "Update app source from upstream ${VERSION}"
             git push
@@ -137,6 +124,11 @@ jobs:
           set -euo pipefail
           npm install --no-audit --no-fund
           npx electron-builder --linux AppImage deb --x64 --publish never
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb
+          xvfb-run -a scripts/smoke-test.sh dist/linux-unpacked/golden-age-ai
+          dist/linux-unpacked/resources/llama/cpu/llama-server --version
+          dist/linux-unpacked/resources/sd/cpu/sd-cli --help >/dev/null
           cp install-appimage.sh dist/
           cp app-src/src/icon.png dist/golden-age-ai.png
       - uses: actions/upload-artifact@v4
@@ -155,7 +147,7 @@ jobs:
   macos:
     needs: source
     if: needs.source.outputs.skip != 'true'
-    runs-on: macos-26-intel
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -193,6 +185,11 @@ jobs:
           set -euo pipefail
           npm install --no-audit --no-fund
           npx electron-builder --mac dmg zip --arm64 --publish never
+          app="dist/mac-arm64/Golden Age AI.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          scripts/smoke-test.sh "$app/Contents/MacOS/Golden Age AI"
+          "$app/Contents/Resources/llama/cpu/llama-server" --version
+          "$app/Contents/Resources/sd/cpu/sd-cli" --help >/dev/null
       - uses: actions/upload-artifact@v4
         with:
           name: macos-release
@@ -206,7 +203,7 @@ jobs:
 
   publish-platform-release:
     needs: [source, linux, macos]
-    if: needs.source.outputs.skip != 'true'
+    if: needs.source.outputs.skip != 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -229,21 +226,28 @@ jobs:
 
           This release includes native macOS Apple Silicon and Linux x64 installers. The app checks this release feed for updates and asks before downloading and installing them.
 
-          - macOS: DMG installer (drag Golden Age AI to Applications); updater ZIP and feed
+          - macOS: DMG installer (drag Golden Age AI to Applications). The app is not notarized by Apple: if macOS blocks it, run `xattr -cr "/Applications/Golden Age AI.app"` in Terminal once. Image generation needs macOS 26 or later.
           - Linux: AppImage (in-app updates) and DEB (package manager); updater feed
           - AppImage users can install a desktop-menu entry with `install-appimage.sh`.
           NOTES
-          gh release create "${VERSION}" \
-            "release-assets/Golden-Age-AI-macOS-arm64-${version}.dmg" \
-            "release-assets/Golden-Age-AI-macOS-arm64-${version}.zip" \
-            "release-assets/Golden-Age-AI-Linux-amd64-${version}.deb" \
-            "release-assets/Golden-Age-AI-Linux-x86_64-${version}.AppImage" \
-            release-assets/latest-mac.yml \
-            release-assets/latest-linux.yml \
-            release-assets/*.blockmap \
-            release-assets/install-appimage.sh \
-            release-assets/golden-age-ai.png \
-            --repo "$GITHUB_REPOSITORY" \
-            --target main \
-            --title "Golden Age AI ${VERSION} — macOS and Linux" \
-            --notes-file release-notes.md
+          assets=(
+            "release-assets/Golden-Age-AI-macOS-arm64-${version}.dmg"
+            "release-assets/Golden-Age-AI-macOS-arm64-${version}.zip"
+            "release-assets/Golden-Age-AI-Linux-amd64-${version}.deb"
+            "release-assets/Golden-Age-AI-Linux-x86_64-${version}.AppImage"
+            release-assets/latest-mac.yml
+            release-assets/latest-linux.yml
+            release-assets/*.blockmap
+            release-assets/install-appimage.sh
+            release-assets/golden-age-ai.png
+          )
+          if gh release view "${VERSION}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "${VERSION}" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "${VERSION}" --notes-file release-notes.md --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "${VERSION}" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target main \
+              --title "Golden Age AI ${VERSION} — macOS and Linux" \
+              --notes-file release-notes.md
+          fi

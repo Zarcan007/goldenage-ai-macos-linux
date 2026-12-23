@@ -10,7 +10,15 @@ Open [Releases](https://github.com/Zarcan007/goldenage-ai-macos-linux/releases/l
 - **Linux x64 (recommended):** `Golden-Age-AI-Linux-x86_64-<version>.AppImage`
 - **Linux x64 (Debian/Ubuntu):** `Golden-Age-AI-Linux-amd64-<version>.deb`
 
-The macOS DMG can be opened and the app dragged into Applications. Linux AppImage can be launched directly. To add it to the desktop application menu, download `install-appimage.sh` and `golden-age-ai.png` from the same release alongside the AppImage, then run:
+Open the macOS DMG and drag the app into Applications. The app is signed ad-hoc but not notarized by Apple, so macOS may block the first launch. If it does, run this once in Terminal:
+
+```sh
+xattr -cr "/Applications/Golden Age AI.app"
+```
+
+Image generation on macOS needs macOS 26 or later.
+
+Make the Linux AppImage executable (`chmod +x`) and launch it. To add it to the desktop application menu, download `install-appimage.sh` and `golden-age-ai.png` from the same release alongside the AppImage, then run:
 
 ```sh
 chmod +x install-appimage.sh
@@ -19,6 +27,6 @@ chmod +x install-appimage.sh
 
 ## Updates
 
-The app checks for updates after launch and every four hours. It shows release notes and asks before downloading; after confirmation, it installs the matching macOS or Linux build and restarts. Linux AppImage and macOS app updates are delivered through the GitHub release feeds. Debian package users can install a newer `.deb` from Releases.
+The app checks for updates after launch and every four hours, shows release notes and asks first. Linux AppImage builds download and install the update in the app. On macOS, confirming opens the release page so you can download the new DMG (in-app installation needs an Apple Developer certificate). Debian package users can install a newer `.deb` from Releases.
 
-When a new Windows release appears in the upstream repository, the build workflow extracts that version, prepares the native macOS/Linux engines, builds the installers, and publishes the platform installers and updater feeds under the matching version tag. The workflow also runs when its release pipeline changes and can be started manually from GitHub Actions.
+When a new Windows release appears in the upstream repository, the build workflow extracts that version, prepares the native macOS/Linux engines, builds the installers, and publishes the platform installers and updater feeds under the matching version tag. Each build is launched once on Linux and macOS to check that the main window opens. The workflow also runs when the packaging files change (publishing only from `main`) and can be started manually from GitHub Actions.
