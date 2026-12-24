@@ -1,5 +1,5 @@
 // Arayüze sadece izin verdiğimiz fonksiyonları açar (güvenlik için).
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
   // Yapay zekâ motoru
@@ -46,6 +46,23 @@ contextBridge.exposeInMainWorld('api', {
   setFeedbackMode: (mode) => ipcRenderer.invoke('feedback:set-mode', mode),
   canSendFeedback: (item) => ipcRenderer.invoke('feedback:can-send', item),
   sendFeedback: (item) => ipcRenderer.invoke('feedback:send', item),
+
+  // Belgeyle konuşma: belge seç ve oku (dosya bu bilgisayardan çıkmaz)
+  // Sesli konuşma (ses bu bilgisayarda yazıya çevrilir)
+  voiceStatus: () => ipcRenderer.invoke('voice:status'),
+  pullVoice: () => ipcRenderer.invoke('voice:pull'),
+  cancelVoicePull: () => ipcRenderer.invoke('voice:pull-cancel'),
+  transcribe: (wav) => ipcRenderer.invoke('voice:transcribe', wav),
+  onVoiceProgress: (fn) => ipcRenderer.on('voice:progress', (_e, d) => fn(d)),
+  // Onaylı dosya ajanı
+  agentPick: () => ipcRenderer.invoke('agent:pick'),
+  agentPlan: (req) => ipcRenderer.invoke('agent:plan', req),
+  agentApply: (id) => ipcRenderer.invoke('agent:apply', id),
+  agentUndo: (id) => ipcRenderer.invoke('agent:undo', id),
+  agentOpen: (id) => ipcRenderer.invoke('agent:open', id),
+  nextQuiz: (req) => ipcRenderer.invoke('quiz:next', req), // sınav modu: sıradaki soru
+  openDoc: (file) => ipcRenderer.invoke('doc:open', file),
+  filePath: (file) => webUtils.getPathForFile(file), // sürükle-bırak edilen dosyanın yolu
 
   appVersion: () => ipcRenderer.invoke('app:version'),
 

@@ -1,5 +1,7 @@
 // Hangi bilgisayara hangi modelin uygun olduğunu belirleyen katalog ve kurallar.
-// Hepsi Qwen3 ailesinden: Apache 2.0 lisanslı, ticari kullanıma izin veriyor.
+// Gemma 4 ve Qwen3 aileleri: ikisi de Apache 2.0 lisanslı, ticari kullanıma izin veriyor.
+// memGB: çalışırken kullandığı bellek (yoksa sizeGB). Gemma'nın dosyasının bir kısmı diskten okunur, belleğe girmez.
+// speedGB: hız tahmininde kullanılan boyut (yoksa sizeGB). İkisi de bu laptopta ölçüldü (2026-12-20).
 // Dosyalar Hugging Face'ten GGUF (Q4_K_M sıkıştırma) olarak indirilir.
 
 const CHAT_MODELS = [
@@ -8,10 +10,16 @@ const CHAT_MODELS = [
     cons: ['Çok sık yanılır ve uydurur, ders ve kod için yetersiz', 'Bazen masum soruları da reddeder'] },
   { id: 'qwen3:1.7b', label: 'Qwen3 1.7B', sizeGB: 1.4, level: 'Temel', hf: { repo: 'unsloth/Qwen3-1.7B-GGUF', file: 'Qwen3-1.7B-Q4_K_M.gguf' },
     pros: ['8 GB RAM\'li laptopta akıcı çalışır', 'Günlük sohbet, basit matematik ve kısa kod için yeterli'],
-    cons: ['İnternetsizken tarih ve coğrafyada sık yanılır', 'Zor sorularda ve uzun talimatlarda zorlanır'] },
+    cons: ['Türkçesi bozuk olabilir: ekleri karıştırır, deyimleri ve çevirileri sık yanlış anlar', 'İnternetsizken tarih ve coğrafyada sık yanılır'] },
   { id: 'qwen3:4b',   label: 'Qwen3 4B',   sizeGB: 2.6, level: 'İyi', hf: { repo: 'unsloth/Qwen3-4B-GGUF', file: 'Qwen3-4B-Q4_K_M.gguf' },
-    pros: ['1.7B\'den daha bilgili, Türkçesi daha düzgün', 'Ders ve kod için iyi bir denge'],
-    cons: ['Ekran kartı yoksa cevaplar yavaş gelir', 'Yine de yanılabilir, önemli bilgiyi kontrol et'] },
+    pros: ['1.7B\'den daha bilgili, matematikte ve kodda daha iyi', 'Ders ve kod için iyi bir denge'],
+    cons: ['Ekran kartı yoksa cevaplar yavaş gelir', 'Türkçesi yer yer çeviri gibi; deyimlerde ve çeviride yanılabilir'] },
+  { id: 'gemma4:e2b', label: 'Gemma 4 E2B', sizeGB: 3.1, memGB: 2.7, speedGB: 1.5, level: 'İyi', hf: { repo: 'unsloth/gemma-4-E2B-it-GGUF', file: 'gemma-4-E2B-it-Q4_K_M.gguf' },
+    pros: ['Türkçesi doğal ve düzgün: deyim, çeviri ve yazıda Qwen3 4B\'den iyi', '8 GB RAM\'li laptopta akıcı çalışır'],
+    cons: ['İndirmesi büyük: yaklaşık 3 GB', 'İnternetsizken tarih ve coğrafyada yanılabilir'] },
+  { id: 'gemma4:e4b', label: 'Gemma 4 E4B', sizeGB: 5, memGB: 4.2, speedGB: 3, level: 'Çok iyi', hf: { repo: 'unsloth/gemma-4-E4B-it-GGUF', file: 'gemma-4-E4B-it-Q4_K_M.gguf' },
+    pros: ['Denediklerimiz içinde Türkçesi en iyi olan', 'E2B\'den daha bilgili; sınav modunda en düzgün soruları o hazırlıyor'],
+    cons: ['Ekran kartı yoksa cevaplar yavaş gelir', 'Yaklaşık 5 GB yer kaplar, en az 8 GB RAM ister'] },
   { id: 'qwen3:8b',   label: 'Qwen3 8B',   sizeGB: 5.2, level: 'Çok iyi', hf: { repo: 'unsloth/Qwen3-8B-GGUF', file: 'Qwen3-8B-Q4_K_M.gguf' },
     pros: ['Uzun yazı, ders ve kodda belirgin şekilde daha iyi', 'Talimatları daha iyi takip eder'],
     cons: ['Rahat çalışması için 8 GB ekran kartı gerekir', 'Sadece işlemciyle çok yavaştır'] },
@@ -54,7 +62,7 @@ const bestGpu = (hw) =>
 // (Bu laptopta llama.cpp ile 1.7B modelde ölçülen hız ~9 idi; CPU katsayısı ona göre ayarlandı.)
 function estimateSpeed(model, onGpu) {
   // 30B "MoE" modeli her adımda sadece ~3B parametre kullanır, bu yüzden boyutuna göre hızlıdır
-  const effectiveGB = model.moe ? model.sizeGB / 6 : model.sizeGB;
+  const effectiveGB = model.moe ? model.sizeGB / 6 : model.speedGB || model.sizeGB;
   const tps = onGpu ? 180 / effectiveGB : 12.5 / effectiveGB;
   return Math.max(1, Math.round(Math.min(tps, 120)));
 }
@@ -65,16 +73,20 @@ const fitsGpu = (m, vramGB) => m.sizeGB * 1.25 <= vramGB;
 const hasDisk = (m, hw, installed) => installed.includes(m.id) || hw.diskFreeGB == null || m.sizeGB * 1.2 < hw.diskFreeGB;
 const speedStatus = (speed) => (speed >= 20 ? 'cok-iyi' : speed >= 8 ? 'iyi' : 'yavas');
 
+// Modelin işlemcide çalışması için gereken toplam bellek: model + Windows ve diğer programlar
+const memGB = (m) => m.memGB || m.sizeGB;
+const needRamGB = (m) => memGB(m) * 1.15 + 3;
+
 // Listedeki her model bu bilgisayarda nasıl çalışır? Kullanıcı istediğini seçebilir;
 // sadece belleğe ya da diske sığmayanların indirmesi kapalıdır (bilgisayar kilitlenmesin).
 function rateModels(hw, installed = []) {
   const gpu = bestGpu(hw);
   return CHAT_MODELS.map((m) => {
     const onGpu = !!gpu && fitsGpu(m, gpu.vramGB);
-    const needRam = Math.ceil(m.sizeGB * 1.15 + 3); // model + Windows ve diğer programlar
+    const needRam = Math.ceil(needRamGB(m));
     const speed = estimateSpeed(m, onGpu);
     let blocked = '';
-    if (!onGpu && m !== CHAT_MODELS[0] && m.sizeGB * 1.15 + 3 > hw.ramGB) blocked = `Belleğe sığmaz: yaklaşık ${needRam} GB RAM gerekir, sende ${hw.ramGB} GB var`;
+    if (!onGpu && m !== CHAT_MODELS[0] && needRamGB(m) > hw.ramGB) blocked = `Belleğe sığmaz: yaklaşık ${needRam} GB RAM gerekir, sende ${hw.ramGB} GB var`;
     else if (!hasDisk(m, hw, installed)) blocked = `Diskte yer yok: yaklaşık ${Math.ceil(m.sizeGB * 1.2)} GB boş yer gerekir, sende ${hw.diskFreeGB} GB var`;
     return { id: m.id, label: m.label, level: m.level, sizeGB: m.sizeGB, pros: m.pros, cons: m.cons, onGpu, speed, blocked, installed: installed.includes(m.id), status: blocked ? 'calismaz' : speedStatus(speed) };
   });
@@ -85,6 +97,7 @@ function recommendChatModel(hw, installed = []) {
   const gpu = bestGpu(hw);
   const fitsDisk = (m) => hasDisk(m, hw, installed);
 
+  const byId = (id) => CHAT_MODELS.find((m) => m.id === id);
   let pick = null;
   let onGpu = false;
   if (gpu) {
@@ -98,12 +111,14 @@ function recommendChatModel(hw, installed = []) {
   if (fitsDisk(moe) && (pick ? hw.ramGB >= 32 && pick.sizeGB < 9 : hw.ramGB >= 30)) { pick = moe; onGpu = false; }
   if (!pick) {
     // Sadece işlemci: modelin RAM'in en fazla beşte biri kadar olması akıcı kalması için gerekli
-    pick = [...CHAT_MODELS].reverse().find((m) => !m.moe && m.sizeGB <= hw.ramGB * 0.2 && fitsDisk(m))
-      || CHAT_MODELS[0];
+    // Türkçesi en iyi olan Gemma 4 (ölçüm: 2026-12-20): 16 GB RAM'de E4B, 7 GB ve üstünde E2B. Daha azında Qwen3 1.7B, o da sığmazsa 0.6B.
+    const e4b = byId('gemma4:e4b');
+    const e2b = byId('gemma4:e2b');
+    pick = (hw.ramGB >= 15 && fitsDisk(e4b) && e4b) || (needRamGB(e2b) <= hw.ramGB && fitsDisk(e2b) && e2b) || CHAT_MODELS[0];
     // 0.6B çok sık yanılıyor (okul bilgisayarı denemesi, Aralık 2026): 1.7B belleğe sığıyorsa (yaklaşık 4,6 GB RAM) onu öner.
     // Biraz daha yavaş çalışır ama cevaplar belirgin şekilde daha doğru.
     const temel = CHAT_MODELS[1];
-    if (pick === CHAT_MODELS[0] && temel.sizeGB * 1.15 + 3 <= hw.ramGB && fitsDisk(temel)) pick = temel;
+    if (pick === CHAT_MODELS[0] && needRamGB(temel) <= hw.ramGB && fitsDisk(temel)) pick = temel;
   }
   return { ...pick, onGpu, speed: estimateSpeed(pick, onGpu) };
 }
@@ -144,7 +159,7 @@ function buildReport(hw, installed = []) {
     },
     {
       name: 'Ultra kodlama ve matematik özellikleri',
-      ...(chat.sizeGB >= 5 ? rate('cok-iyi', 'Model kod için yeterince güçlü')
+      ...(chat.sizeGB > 5 ? rate('cok-iyi', 'Model kod için yeterince güçlü')
         : chat.sizeGB >= 2.5 ? rate('iyi', 'Çalışır; zor işlerde model zorlanabilir')
         : rate('yavas', 'Çalışır ama küçük model yüzünden kalite düşük olur')),
     },
@@ -153,4 +168,7 @@ function buildReport(hw, installed = []) {
   return { hardware: hw, gpu, chatModel: chat, models: rateModels(hw, installed), features };
 }
 
-module.exports = { IMAGE_MODELS, CHAT_MODELS, recommendChatModel, rateModels, fitsGpu, bestGpu, buildReport };
+// Modelin ailesi: Gemma'nın üslup, güvenlik ve kimlik ayarları Qwen'den farklı (bkz. chat-settings.js, chat-safety.js)
+const modelFamily = (id) => (/^gemma/i.test(String(id || '')) ? 'gemma' : 'qwen');
+
+module.exports = { modelFamily, IMAGE_MODELS, CHAT_MODELS, recommendChatModel, rateModels, fitsGpu, bestGpu, buildReport };

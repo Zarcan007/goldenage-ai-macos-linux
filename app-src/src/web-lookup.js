@@ -118,6 +118,17 @@ const COMMON_WORDS = new Set(('yas cay arac olur orta tut of han sur cal can nic
   + 'perm nara asan gaya tula lipa divo bata coro reno hail wau ife jos ica sumi yao bago mito bune').split(' '));
 const CASE_END = /(nin|nun|daki|deki|taki|teki|dan|den|tan|ten|da|de|ta|te|in|un|ya|ye|a|e|i|u)$/;
 
+// "İstanbul'un Fatih ilçesinde", "Ankara Çankaya": il ve ilçe birlikte yazıldıysa ilçe
+function findPlace(text) {
+  const il = findCity(text);
+  if (!il) return null;
+  const rest = String(text).replace(/[.,!?;:()"]/g, ' ').split(/\s+/).filter(Boolean).filter((w) => !norm(w).startsWith(norm(il[0])));
+  for (const w of rest) {
+    const c = /^[A-ZÇĞİÖŞÜ]/.test(w) && findCity(w.split(/['’]/)[0]);
+    if (c && c !== il && Math.abs(c[1] - il[1]) < 1.5 && Math.abs(c[2] - il[2]) < 1.5) return c;
+  }
+  return il;
+}
 function findCity(text) {
   const words = String(text).replace(/[.,!?;:()"]/g, ' ').split(/\s+/).filter(Boolean);
   for (let size = 3; size >= 1; size--) {
@@ -228,7 +239,7 @@ const NOT_KNOWLEDGE = new RegExp([
 const STOP = new Set(('yilinda tarihinde dogmustur dogmus dogmustu doguyor olmustur olmus vefat kim kimdir kimdi ne nedir neydi nerede neresi neresidir nerededir nereye hangi hangisi hangisidir hangisiydi kac kactir kacinci kadar kadardir zaman nasil neden nicin niye '
   + 'mi mu midir mudur ve veya ya da de ile icin gibi bir bu su o olan olarak olur oldu olmus olmustur olustu oldugu eder edildi yapildi yapti yapmistir yapan yazdi yazmistir yazan yazar yazari buldu bulmustur bulan icat etti etmistir eden '
   + 'kurdu kuran kuruldu kurulmustur kesfetti kesfetmistir cizdi cizen besteledi yonetti cekti cikti cikmistir basladi bitti dogdu oldurdu ilan edilmistir gerceklesir gerceklesti vardir var yaklasik bana bilgi ver verir misin hakkinda '
-  + 'kisaca kisa anlat anlatir soyle soyler ozeti ozetini ozet konusu acilimi kisaltmasi kisaltmasinin adi isim ismi bilinen peki acaba lutfen yil yili yilda tarihte kisi tane adet insandir insan '
+  + 'kisaca kisa biliyorsun bilirsin neler adli isimli anlat anlatir soyle soyler ozeti ozetini ozet konusu acilimi kisaltmasi kisaltmasinin adi isim ismi bilinen peki acaba lutfen yil yili yilda tarihte kisi tane adet insandir insan '
   + 'internetten internette internet vikipedi vikipedide vikipediden wikipedia wikipediadan bak bakar bakip ara arar arastir arastirir google googledan sor hatirla '
   + 'the a an is was are were did do does who what when where how many much of in on to for and invented wrote discovered founded tell me about').split(' '));
 
@@ -262,12 +273,36 @@ function titleCandidates(question, topic) {
 const FILM_WORD = /\b(film\w*|dizi(si|sinin|sinde|nin|de|yi|sini|leri)?|sinema\w*|vizyon\w*|anime\w*|marvel|avengers|netflix|pixar)\b/;
 const FILM_ASK = /\b(anlat\w*|konu\w*|oyuncu\w*|oyn\w*|basrol\w*|yonetmen\w*|kimin|kim (cekti|yonetti|yapti)|ne zaman|vizyon\w*|kac (bolum|sezon|puan)|imdb|hakkinda|sonu\w*|nasil bit\w*|cik(ti|acak|iyor|mis|is)\w*|devami|kimdir|nedir|neydi|karakter\w*)\b/;
 const FILM_NOT = /\b(oner\w*|tavsiye\w*|uydur\w*|hayal\w*|senaryo\w*|yaz|yazar misin|yazsana|sence|favori\w*|en (iyi|guzel|sevdigin|kotu|korkunc|komik)|izleyelim|izlesek|gidelim|cek(elim|ecegim|iyorum|ecegiz)|aritmetik|geometrik|terim\w*|sayi\w*|toplam\w*|dizin\w*)\b/;
-const FILM_DROP = /^(film\w*|dizi\w*|sinema\w*|vizyon\w*|anlat\w*|konu\w*|oyuncu\w*|oyn\w*|basrol\w*|yonetmen\w*|kimler|kimin|cik(ti|acak|iyor|mis|is)\w*|gir(ecek|di|iyor|ecegi)\w*|yayin\w*|bolum\w*|sezon\w*|puan\w*|imdb|sonu\w*|devami\w*|bit\w*|karakter\w*|anlatiyor|tarihi\w*)$/;
+const FILM_DROP = /^(film\w*|dizi\w*|sinema\w*|vizyon\w*|anlat\w*|konu\w*|oyuncu\w*|oyn\w*|basrol\w*|yonetmen\w*|kimler|kimin|cik(ti|acak|iyor|mis|is)\w*|gir(ecek|di|iyor|ecegi)\w*|yayin\w*|bolum\w*|sezon\w*|puan\w*|imdb|sonu\w*|devami\w*|bit\w*|karakter\w*|anlatiyor|tarihi\w*|say|sayar\w*|sirala\w*|listele\w*|soyle\w*|yaz|neler|kimdir|nedir)$/;
 function filmTopic(text, t) {
   if (!FILM_WORD.test(t) || !FILM_ASK.test(t) || FILM_NOT.test(t)) return '';
   const kept = String(text).split(/\s+/).filter((w) => !FILM_DROP.test(norm(w.replace(/['’].*$/, '').replace(/[?!.,;:"“”]/g, '')))).join(' ');
   const topic = topicOf(kept);
+  if (topic.split(/\s+/).length > 4) return filmName(text) || topic;
   return norm(topic).length >= 3 ? topic : '';
+}
+// Uzun anlatımda filmin adını ayıklar: "Biz geçende arkadaşla avengers doomsday filmine gidecektik. Ön bilgimiz olsun…"
+// → "avengers doomsday". Eskiden mesajın neredeyse tamamı aranıyordu (Safa'nın denemesi, 2026-12-21).
+const NOT_NAME = /^(biz|ben|sen|siz|onlar|biri|birisi|gecen\w*|dun|bugun|yarin|aksam\w*|sabah\w*|hafta\w*|arkadas\w*|kanka\w*|kardes\w*|abim\w*|ablam\w*|annem\w*|babam\w*|ailem\w*|sinif\w*|okul\w*|hoca\w*|ogretmen\w*|bir|bi|bu|su|o|sey|yeni|eski|cikan|gelen|izledigim\w*|izledigimiz\w*|adli|isimli|diye|hani|var|ya|yaa|ama|ve|ile|icin|bana|bize|sana|geldi|gittik|izledik|izledim|the|akl\w*|lutfen|acaba|peki|hangi|en|cok|guzel|ilk|son|vizyondaki|sinemada\w*)$/;
+function filmName(text) {
+  for (const s of String(text).split(/[.?!\n]+/)) {
+    const w = s.replace(/["“”«»,;()]/g, ' ').split(/\s+/).filter(Boolean);
+    const i = w.findIndex((x) => /^(film|dizi)(i|ine|ini|inin|inde|si|sine|sini|sinin|sinde|e|de)?$/.test(norm(x)));
+    let from = i;
+    while (from > 0 && i - from < 6 && !NOT_NAME.test(norm(w[from - 1]))) from--;
+    if (i > 0 && from < i) return w.slice(from, i).join(' ').replace(/^:|['’]\p{L}*$/gu, '').trim();
+  }
+  return '';
+}
+// "ana kötü karakter kim", "yönetmeni kim": film adı yazılmamışsa sohbette az önce konuşulan film sorulmaktadır
+const FILM_FOLLOW = /\b(karakter\w*|oyuncu\w*|basrol\w*|yonetmen\w*|konusu|vizyon\w*|imdb|kotu adam\w*|devam filmi)\b|\b(ne zaman|sonu nasil) (cik|bit|vizyon)\w*|\bfilm\w*\b.{0,30}\b(ne|kim|nasil|kac|anlat)\w*|\bprompt\w*|\b(onu|yanlis|orada|adini) ara(t|d|m)\w*/;
+function earlierFilm(messages, text, t) {
+  if (text.length > 140 || !FILM_FOLLOW.test(t) || FILM_NOT.test(t) || /\p{L} \p{Lu}\p{Ll}/u.test(text.replace(/[.?!]\s*\p{Lu}/gu, ' '))) return '';
+  for (const m of messages.slice(0, -1).filter((x) => x.role === 'user').slice(-3).reverse()) {
+    const f = filmTopic(String(m.content || ''), norm(m.content || ''));
+    if (f) return f;
+  }
+  return '';
 }
 
 const plan = (src, kind, query, extra = {}) => ({ source: src, sourceName: SOURCES[src].name, kind, query, ...extra });
@@ -286,8 +321,18 @@ function planLookup(messages) {
 
   // "Hangi şehir?" diye sorduysak bu mesaj şehrin adıdır
   if (prev?.role === 'assistant' && prev.content === ASK_CITY && text.length < 40) {
-    const city = findCity(text) || CITY_NORM.get(t);
+    const city = findPlace(text) || CITY_NORM.get(t);
     if (city) return cityPlan(messages.at(-3)?.content || '', city);
+  }
+
+  // Hava cevabından sonra "Peki Fatih nasıl?", "yarın?", "Fatih ilçesinde yarın…": yine havaya bakılır.
+  // Sesli konuşmada "hava nasıl" bozuk yazılabiliyor; model de bakmadan "kontrol ettim" diyordu (Safa'nın denemesi, 2026-12-22).
+  const old = prev?.role === 'assistant' && /^\*\*(.+?) hava durumu\*\*/.exec(prev.content || '');
+  if (old && text.length < 90 && !/\b(nufus\w*|kac kisi|nerede|kimdir|nedir|tarihi|plaka\w*|gezilecek|kac km|link\w*|tesekkur\w*|sagol\w*|neden|niye)\b/.test(t)) {
+    const city = findPlace(text);
+    if (city && (/\b(hava\w*|nasil\w*|icin|peki|ya|yarin|bugun|ilce\w*|olacak|derece)\b/.test(t) || t.split(' ').length <= 2)) return cityPlan(text, city);
+    const same = !city && /^(peki |ya )*(yarin|bugun|yagmur|kar|hafta sonu)\b.{0,30}$/.test(t) && !/\b(ben|bana|okul\w*|sinav\w*|gidiyor\w*|gidecegim|var)\b/.test(t) && findCity(old[1].replace(/ \(.*$/, ''));
+    if (same) return cityPlan(text, same);
   }
 
   // Gün doğumu / batımı ve hava
@@ -296,7 +341,7 @@ function planLookup(messages) {
   // "Bugün havan nasıl, işlemcin üşüyor mu?" yapay zekâya şakadır, hava durumu sorusu değil
   const toBot = /\bhavan\b|\b(disk|islemci|cpu|gpu|ram|sunucu|devre)\w*/.test(t);
   if (sun || (weather && !toBot && !/\b(oyun|siir|hikaye|nedir|olusur|cumle|ingilizce)/.test(t))) {
-    const city = findCity(text);
+    const city = findPlace(text);
     return city ? cityPlan(text, city) : { ask: ASK_CITY };
   }
 
@@ -341,7 +386,7 @@ function planLookup(messages) {
     [/\bissizlik/, 'SL.UEM.TOTL.ZS', 'işsizlik oranı', (v) => `%${num(v, 1)}`],
   ];
   const stat = STATS.find(([re]) => re.test(t));
-  if (stat && !/\bnedir$|\bne demek|\bneden\b|\bnasil\b|\b(1\d|20)\d\d\b|\ben (kalabalik|buyuk|cok|az|kucuk|yuksek)/.test(t.replace(/(nufusu|enflasyonu|orani|geliri|olcumu|suresi) nedir$/, ''))) {
+  if (stat && !/\bnedir$|\bne demek|\bneden\b|\bnasil\b|\b(1\d|20)\d\d\b|\ben (kalabalik|buyuk|cok|az|kucuk|yuksek|yogun|fazla|seyrek|dusuk)/.test(t.replace(/(nufusu|enflasyonu|orani|geliri|olcumu|suresi) nedir$/, ''))) {
     const c = findCountry(text);
     if (c) return plan('worldbank', 'istatistik', `${c.name}: ${stat[2]}`, { country: c, indicator: stat[1], label: stat[2], format: stat[3] });
   }
@@ -379,14 +424,18 @@ function planLookup(messages) {
 
   // Filmler ve diziler (yukarıdaki filmTopic)
   const film = filmTopic(text, t);
-  if (film) return plan('vikipedi', 'viki', film, { question: text, host: 'tr.wikipedia.org', film: true });
+  if (film) return plan('vikipedi', 'viki', film, { question: text.length > 80 ? `${film} filminin konusu ne?` : text, host: 'tr.wikipedia.org', film: true });
+  const before = earlierFilm(messages, text, t);
+  if (before) return plan('vikipedi', 'viki', before, { question: /prompt|\bara/.test(t) ? `${before} filminin konusu ne?` : `${before}: ${text}`, host: 'tr.wikipedia.org', film: true });
 
   // Genel bilgi: Vikipedi
   const forced = FORCED.test(t);
   // Hesap ve dil bilgisi soruları Vikipedi'de aranmaz: "8'in küpü" → Rubik Küpü, "Mouse kelimesinin çoğulu" → İnyupikler (2026-12-07)
   if (!forced && (/\d.{0,12}\b(kupu|karesi|karekoku|yarisi|kati|yuzde\w*|faktoriyel\w*|asal|denklem\w*)\b|\d.{0,30}\bbolen\w*|\bkarekok\w* \d|\bdenklem\w*\b.{0,30}\b(cozum\w*|kac\w*)|\bderecenin\b|\bzar\b.{0,40}\bolasilig/.test(t)
     || /\b(kelime|fiil|sozcug|sozcuk)\w*\b.{0,40}\b(cogul\w*|tekil\w*|hali|halleri|es anlam\w*|zit anlam\w*|ingilizce\w*)\b/.test(t))) return null;
-  if (!forced && (!KNOWLEDGE.test(t) || NOT_KNOWLEDGE.test(t))) return null;
+  // "X hakkında ne biliyorsun?" da bilgi sorusudur; model bilmediği bir ressamı uyduruyordu (2026-12-21)
+  const k = /\b(sen|kendin|benim|bu|bunun) hakkinda/.test(t) ? t : t.replace(/hakkinda (ne|neler) (biliyorsun|bilirsin)/, 'hakkinda bilgi');
+  if (!forced && (!KNOWLEDGE.test(k) || NOT_KNOWLEDGE.test(k))) return null;
   if (!forced && (text.match(/\d+/g) || []).length > 1) return null; // birden çok sayı: büyük ihtimalle matematik sorusu
   const topic = topicOf(text);
   const english = !/[çğışöüÇĞİŞÖÜ]/.test(text) && /\b(who|what|when|where|how)\b/i.test(text);
@@ -692,15 +741,41 @@ const RUN = {
     if (pure && !p.page && (exact || words.every((w) => overlaps(w, top.title))) && intro.length > 60) {
       return { ...meta, text: cutAtSentence(intro, 650) };
     }
+    // Filmin kendi sayfası bulunduysa başka sayfalar karışmaz ("kötü karakter kim" sorusuna Cyclops sayfası geliyordu).
+    // Konu ve karakter sorularında sayfanın "Konu özeti" ve "Oyuncu kadrosu" bölümleri verilir (2026-12-21).
+    if (p.film && words.every((w) => overlaps(w, top.title))) {
+      const ctx = filmContext(top.extract, intro, p.question);
+      if (ctx) return { ...meta, context: ctx, film: /\bson(u|unu|unda)\b/.test(norm(p.question)) ? 'sonu' : 'konu' };
+      others = [];
+    }
     // En ilgili cümleler bütün bulunan sayfalardan birlikte seçilir: cevap çoğu zaman ilk sayfada değildi
     // ("Türkiye'nin en yüksek dağı" aramasında ilk sonuç Cilo Dağı, ikinci sonuç Ağrı Dağı)
-    const { text, best, weak } = bestPassages([top, ...others], p.question, 900);
+    // "Neden çıktı?" sorusunda cevap sayfanın "Nedenleri" bölümündedir; cümlelerde "neden" kelimesi geçmeyebilir
+    if (p.topic && /\bneden\b/.test(norm(p.question))) {
+      const m = /\n==+ *[^\n=]*(?:Neden|Sebep)[^\n=]*==+\n([\s\S]*?)(?=\n==[^=]|$)/i.exec(top.extract);
+      const part = m && m[1].replace(/\n==+[^\n]*==+\n/g, '\n').trim();
+      if (part && part.length > 150) return { ...meta, context: `${cutAtSentence(intro, 300)}\nNedenleri: ${cutAtSentence(part, 1200)}`, asked: p.asked };
+    }
+    const { text, best, weak } = bestPassages(p.topic ? [top] : [top, ...others], p.question, p.topic ? 1600 : 900);
     // Soruyla yeterince ilgili cümle yoksa modele hiç verme: alakasız yazı, bildiği şeyi de yanlış söyletiyordu
     if (!exact && weak) return { notFound: true, weak: true };
     const used = best || top;
-    return { ...meta, title: used.title, page: used.title, sources: [source('vikipedi', pageUrl(host, used.title), used.title)], context: text };
+    return { ...meta, title: used.title, page: used.title, sources: [source('vikipedi', pageUrl(host, used.title), used.title)], context: text, ...(p.topic && { asked: p.asked }) };
   },
 };
+
+// Film sorusu için sayfanın ilgili bölümleri; başka tür soruda (yönetmen, tarih) boş döner, cümle seçimi çalışır
+function filmContext(extract, intro, question) {
+  const t = norm(question);
+  const section = (re) => { const m = new RegExp(`\\n==+ *(?:${re})[^\\n=]*==+\\n([\\s\\S]*?)(?=\\n==[^=]|$)`, 'i').exec(extract); return m ? m[1].replace(/\n==+[^\n]*==+\n/g, '\n').trim() : ''; };
+  const people = /\b(karakter\w*|oyuncu\w*|basrol\w*|kotu adam\w*|kim(ler)? oyn\w*)\b/.test(t);
+  if (!people && !/\b(konu\w*|anlat\w*|hakkinda|nedir|neydi|son(u|unu|unda))\b/.test(t)) return '';
+  const plot = section('Konu|Özet|Olay örgüsü|Hikâye|Hikaye');
+  const cast = people ? section('Oyuncu|Karakter|Kadro').split('\n').map((x) => x.split(/:|(?<=rolünde)/)[0].trim()).filter((x) => x.length > 5 && x.length < 90).slice(0, 12).join('; ') : '';
+  if (!plot && !cast) return '';
+  const ending = /\bson(u|unu|unda)\b/.test(t) && plot.length > 900;
+  return [cutAtSentence(intro, 400), plot && `Konusu: ${ending ? `… ${plot.slice(-700).replace(/^\S*\s/, '')}` : cutAtSentence(plot, people ? 450 : 800)}`, cast && `Oyuncular ve karakterler: ${cast}`].filter(Boolean).join('\n');
+}
 
 // İki yazıda ortak kelime var mı (Türkçe ekler yüzünden kelimelerin başına bakılır)
 const stem = (w) => w.slice(0, w.length > 6 ? 5 : Math.max(3, w.length - 1));
@@ -779,7 +854,7 @@ function parseDictionary(extract) {
 }
 
 // Plana göre kaynağa git. Hata olursa { error } döner, uygulama internetsiz cevaplamaya devam eder.
-async function runLookup(p, { fetch = globalThis.fetch, signal } = {}) {
+async function runLookup(p, { fetch = globalThis.fetch, signal, retryMs = 1500 } = {}) {
   try {
     const r = await RUN[p.kind](p, { fetch, signal });
     // Kaynaktan gelen yazı da uygunsuz kelime kontrolünden geçer
@@ -788,6 +863,12 @@ async function runLookup(p, { fetch = globalThis.fetch, signal } = {}) {
     return r;
   } catch (err) {
     if (signal?.aborted) throw err;
+    // "Çok yoğun" çoğu zaman bir iki saniyede geçer: bir kere daha denenir
+    if (retryMs && err instanceof LookupError && /yoğun/.test(err.message)) {
+      await new Promise((r) => setTimeout(r, retryMs));
+      signal?.throwIfAborted?.();
+      return runLookup(p, { fetch, signal, retryMs: 0 });
+    }
     return { error: err instanceof LookupError ? err.message : 'internete ulaşılamadı' };
   }
 }
@@ -804,11 +885,14 @@ function offlineReply(plan, { off = false, error = '' } = {}) {
   const movable = kind === 'tatil' && (!plan.holiday || /^Eid/.test(plan.holiday));
   // Filmler ve diziler: küçük model konuyu, oyuncuları, tarihleri uyduruyor → internetsiz cevap yok
   const what = plan.film ? 'Filmler ve diziler hakkındaki bilgileri' : LIVE[kind] || (movable ? 'Bu tarihi' : '');
+  // Kaynağa bakılmak istendi ama ulaşılamadı: model en büyük volkanı uyduruyordu → uydurma, söyle (Safa'nın onayı, 2026-12-22).
+  // Altta "Yapay zekâ cevaplasın" düğmesi çıkar; internetsiz kullanan yine cevap alabilir.
+  if (!what && error && plan.kind === 'viki') return { text: `Bunu doğru söyleyebilmek için ${plan.sourceName} sitesine bakacaktım ama şu an ulaşamadım (${error}). Uydurmak istemiyorum; biraz sonra tekrar sorar mısın?` };
   if (!what) return { note: error ? `${plan.sourceName} kullanılamadı (${error}). ${OFFLINE_NOTE}` : OFFLINE_NOTE };
   const how = error ? `Ama ${plan.sourceName} sitesine şu an ulaşamadım (${error}). Biraz sonra tekrar dener misin?`
-    : off ? 'İstersen yukarıdaki "🌐 İnternet" düğmesinden izin ver, sonra tekrar sor.'
+    : off ? 'İstersen yukarıdaki "İnternet" düğmesinden izin ver, sonra tekrar sor.'
       : 'Fikrin değişirse tekrar sor, "Bu sefer bak" düğmesine bas.';
   return { text: `${what} internete bakmadan bilemem, uydurmak da istemiyorum. ${how}` };
 }
 
-module.exports = { norm, NO_LOOKUP, PERSONAL_DATA, offlineReply, planLookup, runLookup, isAllowedUrl, SOURCES, ASK_CITY, findCity, topicOf, parseDictionary, bestPassages };
+module.exports = { norm, overlaps, NO_LOOKUP, PERSONAL_DATA, offlineReply, planLookup, runLookup, isAllowedUrl, SOURCES, ASK_CITY, findCity, topicOf, parseDictionary, bestPassages };

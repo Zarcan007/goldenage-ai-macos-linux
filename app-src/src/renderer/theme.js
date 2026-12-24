@@ -10,7 +10,8 @@
     beyaz: { bg: '#ffffff', acc: '#e2b015' },
   };
   const SIZES = { kucuk: 14, normal: 15, buyuk: 17, cokbuyuk: 19 };
-  const DEFAULT = { preset: 'gece', ...PRESETS.gece, size: 'normal', enter: 'enter' };
+  const DEFAULT = { preset: 'gece', ...PRESETS.gece, size: 'normal', enter: 'enter', wave: 'dalga' };
+  const WAVES = ['dalga', 'cerceve', 'kapali'];
 
   const unhex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const hex = (rgb) => '#' + rgb.map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('');
@@ -52,6 +53,7 @@
       const s = { ...DEFAULT, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
       if (!valid(s.bg) || !valid(s.acc)) Object.assign(s, PRESETS.gece, { preset: 'gece' });
       if (!SIZES[s.size]) s.size = 'normal';
+      if (!WAVES.includes(s.wave)) s.wave = 'dalga';
       return s;
     } catch { return { ...DEFAULT }; }
   }
@@ -63,6 +65,7 @@
     root.style.setProperty('--fs', SIZES[s.size] + 'px');
     root.style.colorScheme = p.scheme;
     root.dataset.scheme = p.scheme;
+    root.dataset.wave = s.wave;
   }
 
   let state = load();

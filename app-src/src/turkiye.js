@@ -91,11 +91,34 @@ const yerYaz = (x) => [x.il?.length ? `${liste(x.il)} ${x.il.length > 1 ? 'iller
 const BASKA = /\b(dunya\w*|avrupa\w*|asya\w*|afrika\w*|amerika\w*|avustralya\w*|fransa\w*|almanya\w*|rusya\w*|cin\w{0,4}|japonya\w*|italya\w*|ingiltere\w*|yunanistan\w*|ispanya\w*|misir\w{0,3}|hindistan\w*|gunes sistemi\w*)\b/;
 
 // --- "En" soruları ---
+// "en kalabalık 5 il", "nüfusu en yoğun 5 ili hangileri", "ilk 10 şehir": sıralı liste
+// (Safa'nın denemesi 2026-12-22: Türkiye'nin toplam nüfusu söyleniyordu; "en kalabalık 3 şehri" → "5. en kalabalık il Antalya")
+const SAYI = { iki: 2, uc: 3, dort: 4, bes: 5, alti: 6, yedi: 7, sekiz: 8, dokuz: 9, on: 10 };
+function ilkler(t, b) {
+  const m = /\b(\d{1,2}|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on) (?:buyuk |kalabalik |tane )?(il|ili|ilini|iller\w*|sehir|sehri|sehrini|sehirler\w*|ilce|ilcesi|ilcesini|ilceler\w*)\b/.exec(t)
+    || /\ben kalabalik (\d{1,2})( )(?!inci|uncu|sira|ulke|kita)\w+/.exec(t); // ses "5 ilini"yi "5 yılliğini" yazabiliyor
+  if (!m || /\b(cok|az) ilce|\bdeprem|\bdag|\bgol|\bnehir/.test(t)) return null;
+  const kac = SAYI[m[1]] || +m[1];
+  if (kac < 2 || kac > 20) return null;
+  const ilce = m[2].startsWith('ilce');
+  const az = /\ben (az|kucuk|seyrek)\b/.test(t);
+  const sik = /\bnufus yogunlugu\b/.test(t);
+  const alan = !sik && !/kalabalik|nufus|yogun/.test(t);
+  if (alan && !/\ben (buyuk|genis|kucuk)\b/.test(t)) return null;
+  const deger = (x) => (sik ? x.nufus / x.alan : alan ? x.alan : x.nufus);
+  const a = (ilce ? V.ilceler : V.iller).filter((x) => deger(x) > 0 && (!b || [x.bolge].flat().includes(b))).sort((p, q) => (az ? 1 : -1) * (deger(p) - deger(q))).slice(0, kac);
+  if (a.length < kac) return null;
+  const ne = sik ? `nüfus yoğunluğu en ${az ? 'düşük' : 'yüksek'}` : alan ? `yüz ölçümü en ${az ? 'küçük' : 'büyük'}` : `en ${az ? 'az nüfuslu' : 'kalabalık'}`;
+  return cevap(`${b ? `${b} Bölgesi'nin` : 'Türkiye\'nin'} ${ne} ${kac} ${ilce ? 'ilçesi' : 'ili'}${alan ? '' : ' (2025)'}:\n\n${a.map((x, i) => `${i + 1}. **${x.ad}**${ilce ? ` (${x.il})` : ''}: ${n(deger(x))} ${sik ? 'kişi/km²' : alan ? 'km²' : 'kişi'}`).join('\n')}`);
+}
 function enler(t) {
-  const m = /\ben (yuksek|buyuk|uzun|derin|kalabalik|kucuk|genis|cok nufus\w*|az nufus\w*|cok ilce\w*|az ilce\w*)\b/.exec(t);
+  const m = /\ben (yuksek|buyuk|uzun|derin|kalabalik|kucuk|genis|cok nufus\w*|az nufus\w*|cok ilce\w*|az ilce\w*|yogun|fazla|seyrek|dusuk)\b/.exec(t);
   if (!m || BASKA.test(t)) return null;
   const b = bolgeBul(t);
   if (!b && !/\b(turkiye\w*|ulkemiz\w*|yurdumuz\w*)\b/.test(t)) return null;
+  const ilk = ilkler(t, b);
+  if (ilk) return ilk;
+  if (/^(yogun|fazla|seyrek|dusuk)$/.test(m[1])) return null;
   const s = siraBul(t.slice(0, m.index + m[0].length + 10)) || 1;
   const kapsam = b ? `${b} Bölgesi'nin` : 'Türkiye\'nin';
   const sira = s > 1 ? `${s}. ` : '';
@@ -300,7 +323,7 @@ function turkiyeCevap(text, onceki) {
 function tekCevap(text) {
   const raw = String(text || '').trim();
   if (!raw || raw.length > 160 || raw.includes('\n') || PERSONAL_DATA.test(raw)) return null;
-  const t = sade(raw);
+  const t = sade(raw.replace(/\b(\d{1,2})\.(?=\s*(il|şeh|ilçe))/gi, '$1 sırada')); // "5. ili" sıra, "5 ili" liste
   if (!t || NO_LOOKUP.test(t) || YAZMA.test(t.replace(/\byaz(ari|ar|ar(i|in))\b/g, ' '))) return null;
   if (/internetten|internette|vikipedi|google/.test(t)) return null; // özellikle internet istendi
   if (/^(peki )?(turkiye\w*|ulkemiz\w*)( (nin|cumhuriyeti\w*))* baskenti( (neresi(dir)?|nere|neresiydi|hangi (sehir|il)(dir)?|nedir|ne|ankara mi(dir)?|istanbul mu(dur)?))?$/.test(t)) return cevap("Türkiye'nin başkenti Ankara. 🇹🇷 Ankara 13 Ekim 1923'te başkent oldu.");

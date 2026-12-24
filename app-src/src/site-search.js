@@ -86,7 +86,24 @@ function siteSearch(text) {
   return null;
 }
 
+// "Bana bir link atabilir misin?": konu önceki mesajlardadır. Model "link veremem" diyordu (Safa'nın denemesi, 2026-12-22)
+const LINK_ASK = /\b(link\w*|baglanti(si|sini|lar\w*)?|site(si|sini|nin adresi\w*)?|web site\w*)\b.{0,12}\b(at|atar|atsana|atabilir|ver|verir|versene|verebilir|gonder\w*|paylas\w*|yolla\w*)\b/;
+function linkFollow(messages) {
+  const { isKnowledgeQuestion } = require('./chat-settings');
+  const raw = String(messages.at(-1)?.content || '').trim();
+  const t = norm(raw);
+  if (raw.length > 90 || !LINK_ASK.test(t) || NO_LOOKUP.test(t) || /https?:|\b(html|kod\w*|css)\b/.test(t)) return null;
+  const once = messages.slice(-11, -1);
+  for (let i = once.length - 1; i >= 0; i--) {
+    const m = once[i];
+    const hava = m.role === 'assistant' && /^\*\*(.+?) hava durumu\*\*/.exec(m.content || '');
+    const q = hava ? `${hava[1]} hava durumu` : m.role === 'user' && !LINK_ASK.test(norm(m.content)) && isKnowledgeQuestion(m.content) ? String(m.content).trim().replace(/[?!.]+$/, '').slice(0, 150) : '';
+    if (q && !NO_LOOKUP.test(norm(q)) && !PERSONAL_DATA.test(q)) return { kind: 'acik', text: TEXTS.acik, links: [link('google', q)] };
+  }
+  return null;
+}
+
 // Hazır düğme yazısı mı? (model geçmişte görünce "Buradan bakabilirsin: 🗺️" diye taklit ediyordu)
 const isSearchReply = (text) => Object.values(TEXTS).includes(String(text || '').trim());
 
-module.exports = { isSearchReply, siteSearch, isSearchUrl, googleLink: (text) => link('google', String(text).trim().replace(/[?!.]+$/, '').slice(0, 200)), SITES };
+module.exports = { isSearchReply, siteSearch, linkFollow, isSearchUrl, googleLink: (text) => link('google', String(text).trim().replace(/[?!.]+$/, '').slice(0, 200)), SITES };

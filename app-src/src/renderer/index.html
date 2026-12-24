@@ -11,31 +11,31 @@
   <aside id="sidebar">
     <div class="brand">Golden Age <span>AI</span></div>
     <button id="newChat" class="newchat" type="button">＋ Yeni sohbet</button>
-    <input id="chatSearch" class="chatsearch" type="search" placeholder="🔍 Sohbetlerde ara…  (Ctrl+K)" autocomplete="off" spellcheck="false">
+    <input id="chatSearch" class="chatsearch" type="search" placeholder="Sohbetlerde ara…  (Ctrl+K)" autocomplete="off" spellcheck="false">
     <nav id="chatList"></nav>
     <div id="chatMenu" class="chatmenu" hidden>
-      <button type="button" data-act="rename">✏️ Yeniden adlandır</button>
-      <button type="button" data-act="pin">📌 En üste sabitle</button>
-      <button type="button" data-act="export">📄 Metin olarak kaydet</button>
-      <button type="button" data-act="delete" class="danger">🗑️ Sil</button>
+      <button type="button" data-act="rename" data-ic="edit">Yeniden adlandır</button>
+      <button type="button" data-act="pin" data-ic="pin">En üste sabitle</button>
+      <button type="button" data-act="export" data-ic="file">Metin olarak kaydet</button>
+      <button type="button" data-act="delete" class="danger" data-ic="trash">Sil</button>
     </div>
     <button id="updateLight" class="updatelight" type="button" hidden><span class="glow"></span><span>Golden Age AI güncellenmeyi bekliyor</span></button>
-    <button id="pendingUpdates" class="sidebtn" type="button" hidden>📦 Bekleyen güncellemelerim <span class="badge">1</span></button>
-    <button id="exportFeedback" class="sidebtn sidebtn-tight" type="button" title="👍/👎 verdiğin cevapları bir dosyaya kaydeder">📤 Değerlendirmelerim</button>
-    <button id="openReport" class="sidebtn sidebtn-tight" type="button">🖥️ Bilgisayarım</button>
-    <button id="openSettings" class="sidebtn" type="button">⚙️ Ayarlar</button>
+    <button id="pendingUpdates" class="sidebtn" type="button" data-ic="box" hidden>Bekleyen güncellemelerim <span class="badge">1</span></button>
+    <button id="exportFeedback" class="sidebtn sidebtn-tight" type="button" title="Beğendiğin ve beğenmediğin cevapları bir dosyaya kaydeder" data-ic="upload">Değerlendirmelerim</button>
+    <button id="openReport" class="sidebtn sidebtn-tight" type="button" data-ic="monitor">Bilgisayarım</button>
+    <button id="openSettings" class="sidebtn" type="button" data-ic="gear">Ayarlar</button>
   </aside>
   <!-- Ayarlar penceresi (settings.js) -->
   <div id="settingsOverlay" class="overlay" hidden>
     <div class="dialog settingsdialog">
       <div class="stabs">
-        <h2>⚙️ Ayarlar</h2>
-        <button type="button" class="stab" data-tab="gorunum">🎨 Görünüm</button>
-        <button type="button" class="stab" data-tab="sohbet">💬 Sohbet</button>
-        <button type="button" class="stab" data-tab="internet">🌐 İnternet</button>
-        <button type="button" class="stab" data-tab="geribildirim">👍 Geri bildirim</button>
-        <button type="button" class="stab" data-tab="bilgisayar">🖥️ Bilgisayarım</button>
-        <button type="button" class="stab" data-tab="hakkinda">ℹ️ Hakkında</button>
+        <h2>Ayarlar</h2>
+        <button type="button" class="stab" data-tab="gorunum" data-ic="palette">Görünüm</button>
+        <button type="button" class="stab" data-tab="sohbet" data-ic="chat">Sohbet</button>
+        <button type="button" class="stab" data-tab="internet" data-ic="globe">İnternet</button>
+        <button type="button" class="stab" data-tab="geribildirim" data-ic="thumb">Geri bildirim</button>
+        <button type="button" class="stab" data-tab="bilgisayar" data-ic="monitor">Bilgisayarım</button>
+        <button type="button" class="stab" data-tab="hakkinda" data-ic="info">Hakkında</button>
       </div>
       <div class="spanes">
         <button id="closeSettings" class="x sclose" type="button" title="Kapat">✕</button>
@@ -45,13 +45,13 @@
           <div class="themecards">
             <button type="button" class="themecard" data-preset="gece"><span class="tpv"><span class="ts"></span><span class="tm"><span class="tb tu"></span><span class="tb tt"></span><span class="tg"></span></span></span><span class="tname">Gece <small>varsayılan</small></span></button>
             <button type="button" class="themecard" data-preset="beyaz"><span class="tpv"><span class="ts"></span><span class="tm"><span class="tb tu"></span><span class="tb tt"></span><span class="tg"></span></span></span><span class="tname">Beyaz-sarı</span></button>
-            <button type="button" class="themecard" data-preset="kendi"><span class="tpv"><span class="ts"></span><span class="tm"><span class="tb tu"></span><span class="tb tt"></span><span class="tg"></span></span></span><span class="tname">🎨 Kendi temam</span></button>
+            <button type="button" class="themecard" data-preset="kendi"><span class="tpv"><span class="ts"></span><span class="tm"><span class="tb tu"></span><span class="tb tt"></span><span class="tg"></span></span></span><span class="tname">Kendi temam</span></button>
           </div>
           <div class="pickers">
             <div class="picker" data-k="bg">
               <div class="wheel" title="Tıkla ya da sürükle"><div class="dot"></div></div>
               <div class="pinfo">
-                <b>🖼️ Arka plan</b>
+                <b>Arka plan</b>
                 <span>Kenar çubuğu, mesaj balonları ve çizgiler bu renge göre kendiliğinden ayarlanır.</span>
                 <label>Parlaklık <input type="range" min="0" max="100"></label>
                 <code class="hex"></code>
@@ -60,16 +60,18 @@
             <div class="picker" data-k="acc">
               <div class="wheel" title="Tıkla ya da sürükle"><div class="dot"></div></div>
               <div class="pinfo">
-                <b>🔘 Düğmeler ve vurgular</b>
+                <b>Düğmeler ve vurgular</b>
                 <span>Gönder düğmesi, seçili yerler, logodaki "AI" ve öne çıkan yazılar.</span>
                 <label>Parlaklık <input type="range" min="0" max="100"></label>
                 <code class="hex"></code>
               </div>
             </div>
           </div>
-          <p class="privacy autonote">✨ Yazı rengi kendiliğinden seçilir: arka plan koyuysa açık, açıksa koyu yazı. <span id="themeWarn" class="warn"></span></p>
+          <p class="privacy autonote">Yazı rengi kendiliğinden seçilir: arka plan koyuysa açık, açıksa koyu yazı. <span id="themeWarn" class="warn"></span></p>
           <div class="srow"><div><b>Yazı boyutu</b><span>Sohbetteki yazıların büyüklüğü</span></div>
             <div class="seg"><button type="button" data-size="kucuk">Küçük</button><button type="button" data-size="normal">Normal</button><button type="button" data-size="buyuk">Büyük</button><button type="button" data-size="cokbuyuk">Çok büyük</button></div></div>
+          <div class="srow"><div><b>Cevap yazarken hareket</b><span>Cevap gelirken ekranın altında dalga ya da yazma kutusunda dönen ışık. Bilgisayarın yavaşsa kapatabilirsin.</span></div>
+            <div class="seg"><button type="button" data-wave="dalga">Dalga</button><button type="button" data-wave="cerceve">Çerçeve</button><button type="button" data-wave="kapali">Kapalı</button></div></div>
           <div class="srow"><div><b>Varsayılana dön</b><span>Gece temasına ve normal yazı boyutuna geri döner</span></div>
             <button type="button" id="themeReset" class="searchbtn">↺ Sıfırla</button></div>
         </section>
@@ -88,13 +90,13 @@
         <section class="spane" data-pane="internet" hidden><h3>İnternetten bakma izni</h3><div id="webPane"></div></section>
         <section class="spane" data-pane="geribildirim" hidden>
           <div id="feedbackPane"></div>
-          <div class="srow"><div><b>Değerlendirmelerim</b><span>👍/👎 verdiğin cevapları bir dosyaya kaydeder</span></div>
-            <button type="button" id="settingsExport" class="searchbtn">📤 Dosyaya kaydet</button></div>
+          <div class="srow"><div><b>Değerlendirmelerim</b><span>Beğendiğin ve beğenmediğin cevapları bir dosyaya kaydeder</span></div>
+            <button type="button" id="settingsExport" class="searchbtn" data-ic="upload">Dosyaya kaydet</button></div>
         </section>
         <section class="spane" data-pane="bilgisayar" hidden>
           <h3>Bilgisayarım</h3>
           <p class="privacy">Bilgisayarının özellikleri, sana uygun model ve model indirme.</p>
-          <button type="button" id="settingsReport" class="btn">🖥️ Uyumluluk raporunu aç</button>
+          <button type="button" id="settingsReport" class="btn" data-ic="monitor">Uyumluluk raporunu aç</button>
         </section>
         <section class="spane" data-pane="hakkinda" hidden>
           <h3>Golden Age AI</h3>
@@ -114,7 +116,7 @@
         <h2>Bilgisayarının uyumluluk raporu</h2>
         <button id="closeReport" class="x" type="button" title="Kapat">✕</button>
       </div>
-      <p class="privacy">🔒 Bu bilgiler sadece bu bilgisayarda okunur, hiçbir yere gönderilmez.</p>
+      <p class="privacy" data-ic="lock">Bu bilgiler sadece bu bilgisayarda okunur, hiçbir yere gönderilmez.</p>
       <div id="reportBody"><p class="muted">Bilgisayarın inceleniyor…</p></div>
     </div>
   </div>
@@ -134,7 +136,7 @@
   <div id="webOverlay" class="overlay" hidden>
     <div class="dialog webdialog">
       <div class="dialoghead">
-        <h2>🌐 İnternetten bakma izni</h2>
+        <h2>İnternetten bakma izni</h2>
         <button id="closeWeb" class="x" type="button" title="Kapat">✕</button>
       </div>
       <p class="privacy">Golden Age AI internetsiz de çalışır. İzin verirsen bazı sorularda aşağıdaki sitelere bakar. Mesajının tamamı gönderilmez, sadece aranan konu gider (örneğin "Malazgirt Savaşı"). Site, her internet sitesi gibi internet adresini (IP) görebilir.</p>
@@ -144,8 +146,8 @@
       <h3>Bakabildiği siteler</h3>
       <ul id="webSources" class="websourcelist"></ul>
       <div id="feedbackSettings" hidden>
-        <h3>👍 / 👎 değerlendirmelerini geliştiriciye gönderme</h3>
-        <p class="privacy">Sadece değerlendirdiğin soru ve cevap, 👍/👎, model adı ve sürüm gider. Alıcı, geliştiricinin Google Formu. "Hiç bakma" seçiliyse bu da kapalıdır.</p>
+        <h3>Değerlendirmelerini geliştiriciye gönderme</h3>
+        <p class="privacy">Sadece değerlendirdiğin soru ve cevap, beğenip beğenmediğin, model adı ve sürüm gider. Alıcı, geliştiricinin Google Formu. "Hiç bakma" seçiliyse bu da kapalıdır.</p>
         <label class="webopt"><input type="radio" name="feedbackmode" value="sor"><span><strong>Her seferinde sor</strong></span></label>
         <label class="webopt"><input type="radio" name="feedbackmode" value="acik"><span><strong>Her zaman gönder</strong></span></label>
         <label class="webopt"><input type="radio" name="feedbackmode" value="kapali"><span><strong>Hiç gönderme</strong></span></label>
@@ -154,23 +156,42 @@
   </div>
 
   <div class="main">
+    <div class="wave" aria-hidden="true"><i></i><i></i><i></i></div>
     <header>
       <select id="model" title="Model"></select>
       <div id="status" class="status">Bağlanıyor…</div>
-      <button id="webMode" class="webmode" type="button" title="İnternetten bakma izni">🌐 İnternet</button>
+      <button id="webMode" class="webmode" type="button" title="İnternetten bakma izni" data-ic="globe">İnternet</button>
     </header>
 
     <main id="messages"></main>
     <button id="toBottom" class="tobottom" type="button" title="En alta in" hidden>↓</button>
 
+    <div id="docbar" class="docbar" hidden><span id="docname"></span><button id="docremove" type="button" title="Belgeyi sohbetten çıkar">✕</button></div>
+    <div id="agentbar" class="docbar" hidden><span id="agentname"></span><button id="agentremove" type="button" title="Dosya ajanını kapat">✕</button></div>
+    <div id="voicebar" class="docbar" role="status" hidden><span id="voicename"></span><button id="voicestop" type="button" title="Sesli konuşmayı bitir (Esc)">Bitir</button></div>
     <form id="composer">
-      <button id="imageMode" class="modebtn" type="button" title="Fotoğraf modu: yazdığını çizer" aria-pressed="false">🎨 Fotoğraf</button>
-      <textarea id="input" rows="1" placeholder="Bir şey sor… (Enter: gönder, Shift+Enter: yeni satır)"></textarea>
-      <button id="send" type="submit">Gönder</button>
+      <div id="studyMenu" class="studymenu" role="menu" hidden>
+        <button id="odevBtn" type="button" role="menuitem" data-ic="pen"><span class="mlabel">Ödev modu</span> <small>Soruları adım adım, öğretmen gibi anlatırım</small></button>
+        <button id="sinavBtn" type="button" role="menuitem" data-ic="quiz">Sınav ol <small>Eklenen belgeden ya da bilgi paketlerinden 5 soru (4B ve üstü model)</small></button>
+      </div>
+      <div class="cbox">
+        <textarea id="input" rows="1" placeholder="Bir şey sor…"></textarea>
+        <div class="ctools">
+          <button id="studyMode" class="modebtn" type="button" title="Ödev yardımı ve sınav" aria-haspopup="menu" data-ic="book">Ders</button>
+          <button id="imageMode" class="modebtn" type="button" title="Fotoğraf modu: yazdığını çizer" aria-pressed="false" data-ic="brush">Fotoğraf</button>
+          <span class="csep" aria-hidden="true"></span>
+          <button id="attach" class="modebtn iconbtn" type="button" title="Belge ekle (PDF, Word, metin): soruları belgeye göre cevaplarım" aria-label="Belge ekle" data-ic="clip"></button>
+          <button id="agentBtn" class="modebtn iconbtn" type="button" title="Dosya ajanı: seçtiğin klasördeki dosyaları düzenler, her işlemden önce onay ister" aria-label="Dosya ajanı" data-ic="folder"></button>
+          <span id="keyHint" class="khint"></span>
+          <button id="mic" class="modebtn iconbtn mic" type="button" title="Sesli konuş: bas ve konuş. Susunca cevaplar, sonra yine dinlerim." aria-label="Sesli konuş" aria-pressed="false" data-ic="mic"></button>
+          <button id="send" type="submit" title="Gönder" aria-label="Gönder"></button>
+        </div>
+      </div>
     </form>
     <p class="disclaimer">Golden Age AI bir yapay zekâdır ve hata yapabilir. Önemli bilgileri güvenilir bir kaynaktan kontrol et.</p>
   </div>
 
+  <script src="icons.js"></script>
   <script src="vendor/katex.min.js"></script>
   <script src="markdown.js"></script>
   <script src="report.js"></script>
@@ -179,6 +200,7 @@
   <script src="feedback.js"></script>
   <script src="settings.js"></script>
   <script src="chatlist.js"></script>
+  <script src="ses-okuma.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

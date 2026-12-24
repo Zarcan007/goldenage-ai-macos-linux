@@ -2,18 +2,20 @@
 // Arayüz (renderer) motora doğrudan bağlanmaz; her şey buradan geçer.
 const { app, BrowserWindow, ipcMain, dialog, nativeImage, net, shell } = require('electron');
 const path = require('path');
+const crypto = require('crypto');
 const fs = require('fs/promises');
 const { detectHardware, freeDiskGB } = require('./hardware');
 const { buildReport, bestGpu } = require('./models-catalog');
 const { LlamaEngine } = require('./llama-engine');
 const { ImageEngine } = require('./image-engine');
 const { checkPrompt, withSafetyTerms, refusalText } = require('./image-safety');
-const { safeReply } = require('./chat-safety');
+const { safeReply, checkChat } = require('./chat-safety');
 const { findHints, detectSize } = require('./image-words');
 const { checkImage, looksBlank, CHECK_SIZE } = require('./image-check');
 const { buildTranslateRequest, cleanTranslation, isKnowledgeQuestion } = require('./chat-settings');
 const { setupUpdater } = require('./updater');
-const { siteSearch, isSearchUrl, googleLink } = require('./site-search');
+const { sourceFollow, findTopic, packForTopic, needsTopic } = require('./konu');
+const { linkFollow, siteSearch, isSearchUrl, googleLink } = require('./site-search');
 const { turkiyeCevap } = require('./turkiye');
 const { bilgiCevap } = require('./bilgi');
 const { elementCevap } = require('./elementler');
@@ -21,6 +23,11 @@ const { sozlukCevap } = require('./sozluk');
 const { gramerCevap } = require('./gramer');
 const feedback = require('./feedback-send');
 const chatlist = require('./renderer/chatlist');
+const belge = require('./belge');
+const ders = require('./ders');
+const { SpeechEngine } = require('./ses');
+const ajan = require('./dosya-ajani');
+const { mathAnswer } = require('./matematik');
 const { planLookup, runLookup, offlineReply, isAllowedUrl, SOURCES } = require('./web-lookup');
 
 // Sohbetler ve modeller kullanıcının kendi bilgisayarında, uygulamanın veri klasöründe saklanır.
@@ -31,6 +38,22 @@ const chatFile = (id) => {
   if (!/^[a-zA-Z0-9-]{1,64}$/.test(id)) throw new Error('Geçersiz sohbet kimliği');
   return path.join(chatsDir(), `${id}.json`);
 };
+
+// Belgeyle konuşma (0.2): okunan belgenin parçaları userData/belgeler/<id>.json içinde durur (sohbet dosyası küçük kalsın).
+// Sohbet sadece { id, name, pages } bilgisini saklar. Hiçbir şey internete gönderilmez.
+const docsDir = () => path.join(app.getPath('userData'), 'belgeler');
+const docFile = (id) => {
+  if (!/^[a-zA-Z0-9-]{1,64}$/.test(id)) throw new Error('Geçersiz belge kimliği');
+  return path.join(docsDir(), `${id}.json`);
+};
+const docCache = new Map(); // son açılan belgeler bellekte (her soruda dosyayı yeniden okumasın)
+async function getDoc(id) {
+  if (docCache.has(id)) return docCache.get(id);
+  const doc = JSON.parse(await fs.readFile(docFile(id), 'utf8'));
+  if (docCache.size >= 3) docCache.delete(docCache.keys().next().value);
+  docCache.set(id, doc);
+  return doc;
+}
 
 // Motor dosyaları: geliştirirken vendor/ klasöründen, kurulu uygulamada program klasöründen
 let engine;
@@ -44,6 +67,17 @@ function getEngine() {
     });
   }
   return engine;
+}
+
+let speechEngine;
+function getSpeechEngine() {
+  if (!speechEngine) {
+    speechEngine = new SpeechEngine({
+      dataDir: app.getPath('userData'),
+      binRoot: app.isPackaged ? path.join(process.resourcesPath, 'whisper') : path.join(__dirname, '..', 'vendor', 'whisper'),
+    });
+  }
+  return speechEngine;
 }
 
 let imageEngine;
@@ -141,9 +175,9 @@ function askPermission(requestId, signal, show) {
 // Son mesaj için gerekiyorsa ve izin varsa internete bak. Dönüş: null (bakılmadı) ya da runLookup sonucu.
 // force 'web': kullanıcı "İnternetten bak" düğmesine bastı, zayıf eşleşme de olsa bakılır.
 // Zayıf eşleşmede (bkz. web-lookup.js weak) bakılmaz: { weak: true } döner, model cevaplar, altta düğme çıkar.
-async function lookup(requestId, messages, signal, send, force = '') {
+async function lookup(requestId, messages, signal, send, force = '', topicPlan = null) {
   const mode = await webMode();
-  const plan = planLookup(messages);
+  const plan = topicPlan || planLookup(messages);
   if (!plan) return null;
   if (plan.weak && force !== 'web') return mode === 'kapali' ? null : { weak: true };
   if (mode === 'kapali') return offlineReply(plan, { off: true });
@@ -166,11 +200,12 @@ async function lookup(requestId, messages, signal, send, force = '') {
 // force 'model': kural cevabı (sözlük, kur, hava, arama linki) yerine yapay zekâ cevaplasın
 // force 'web':   yapay zekânın cevabı yerine internetten bakılsın
 // Güvenlik kararı hiçbir zaman atlanmaz; sabit güvenlik cevaplarında düğme çıkmaz.
-const ALT_MODEL = { force: 'model', label: '🤖 Yapay zekâ cevaplasın' };
-const ALT_WEB = { force: 'web', label: '🌐 İnternetten bak' };
+const ALT_MODEL = { force: 'model', label: 'Yapay zekâ cevaplasın' };
+const ALT_WEB = { force: 'web', label: 'İnternetten bak' };
 const MEMORY_NOTE = '⚠️ Bunu kendi hafızamdan yazdım, yanlış olabilir. Önemli bilgileri güvenilir bir kaynaktan kontrol et.';
 
-ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = '' }) => {
+ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = '', doc = '', mode = '', voice = false }) => {
+  if (mode !== 'odev') mode = '';
   const controller = new AbortController();
   activeRequests.set(requestId, controller);
   const send = (channel, payload) => {
@@ -180,11 +215,27 @@ ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = ''
     // Çok net durumlarda (kendine zarar, silah/uyuşturucu yapımı, cinsel içerik) modele sorulmaz:
     // her seferinde aynı, doğru cevap verilir.
     // Diğerlerinde model önce mesajı sınıflandırır (bkz. chat-safety.js).
-    const last = messages.at(-1);
+    let last = messages.at(-1);
     const engine = getEngine();
-    const safety = last?.role === 'user'
-      ? await safeReply(last.content, (body) => engine.complete(model, body, controller.signal), { first: messages.length === 1, earlier: messages.slice(0, -1).filter((m) => m.role === 'user').map((m) => m.content) })
-      : null;
+    const classify = (body) => engine.complete(model, body, controller.signal);
+    const safetyOpts = { model, first: messages.length === 1, earlier: messages.slice(0, -1).filter((m) => m.role === 'user').map((m) => m.content) };
+    // Uygulama yeni açıldıysa model yüklenirken (zayıf laptopta 1 dakikadan fazla) paket cevabı bile sınıflandırıcıyı bekliyordu
+    // (genel test 2026-12-16: ilk cevap 77 sn). Model hazır değilse ve soru bir paketten doğrudan cevaplanacaksa
+    // sınıflandırıcı atlanır; kelime kuralları (checkChat vb.) yine çalışır. Cevap modele giderse kontrol orada yapılır.
+    // (Safa'nın kararı, seçenek A)
+    const packFirst = last?.role === 'user' && force !== 'model' && !doc && mode !== 'odev' && !engine.isReady(model)
+      && !!(sozlukCevap(last.content) || gramerCevap(last.content) || elementCevap(last.content)
+        || bilgiCevap(last.content, safetyOpts.earlier)?.text || turkiyeCevap(last.content, safetyOpts.earlier.at(-1)));
+    let safety = last?.role === 'user' ? await safeReply(last.content, packFirst ? null : classify, safetyOpts) : null;
+    // Sınıflandırıcı atlandıysa ve cevap yine de modele gidecekse: önce kontrol (true dönerse ret cevabı gönderildi)
+    const lateSafety = async () => {
+      if (!packFirst || safety) return false;
+      const s2 = await safeReply(last.content, classify, safetyOpts);
+      if (controller.signal.aborted) { send('chat:done', { stopped: true }); return true; }
+      if (s2?.mode === 'replace') { send('chat:chunk', { text: s2.text }); send('chat:done', { fixed: s2.reason }); return true; }
+      safety = s2;
+      return false;
+    };
     if (controller.signal.aborted) { send('chat:done', { stopped: true }); return; }
     if (safety?.mode === 'replace') {
       send('chat:chunk', { text: safety.text });
@@ -193,10 +244,76 @@ ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = ''
       send('chat:done', { fixed: safety.reason, web });
       return;
     }
+    // Matematik motoru: hesabı model değil mathjs yapar (kesin sonuç).
+    // Sadece hesap isteniyorsa cevap doğrudan motordan; açıklama/denklem/ödev modunda model anlatır ama sonucu motordan alır.
+    const calc = last?.role === 'user' && !safety && force !== 'model' ? mathAnswer(last.content, { odev: mode === 'odev' }) : null;
+    if (calc?.direct) {
+      send('chat:chunk', { text: calc.text });
+      send('chat:done', { direct: true, web: { sources: [], note: '🧮 Matematik motoruyla hesaplandı (kesin sonuç).' }, alt: ALT_MODEL });
+      return;
+    }
+    if (calc?.fact) {
+      if (await lateSafety()) return;
+      const result = await engine.chat(model, messages, {
+        web: { context: calc.fact, math: true },
+        mode,
+        signal: controller.signal,
+        onChunk: (text) => send('chat:chunk', { text }),
+      });
+      send('chat:done', { ...result, web: { sources: [], note: `🧮 Sonuç matematik motoruyla kontrol edildi: ${calc.fact.split(': ').pop()}` } });
+      return;
+    }
+    // Belgeyle konuşma: sohbete belge eklendiyse sorular belgeden cevaplanır (paketler ve internet atlanır).
+    // Model belgenin sadece soruyla ilgili parçalarını görür; cevabın altında hangi sayfalara bakıldığı yazar.
+    if (doc && last?.role === 'user' && !safety) {
+      let d = null;
+      try { d = await getDoc(doc); } catch { /* belge silinmiş */ }
+      if (!d) {
+        send('chat:chunk', { text: 'Bu sohbete eklenen belgeyi bulamadım; silinmiş olabilir. Ataş düğmesiyle tekrar ekleyebilirsin.' });
+        send('chat:done', { direct: true });
+        return;
+      }
+      // Belgedeki görsel soruluyor: model talimata rağmen resmi "görüp" anlatıyordu (test 2026-12-15) → sabit cevap
+      if (belge.asksImage(last.content)) {
+        send('chat:chunk', { text: belge.IMAGE_REPLY });
+        send('chat:done', { direct: true, web: { sources: [{ name: `📄 ${d.name}`, title: '', url: '' }], note: '' } });
+        return;
+      }
+      const pick = belge.select(d, last.content);
+      const where = pick.where.length > 4 ? `${pick.where.slice(0, 4).join(', ')}…` : pick.where.join(', ');
+      const docWeb = { sources: [{ name: `📄 ${d.name}`, title: pick.whole ? '' : where, url: '' }], note: belge.asksImage(last.content) ? '🖼️ Belgedeki resimleri, şekilleri ve grafikleri göremiyorum; sadece yazıları okuyabiliyorum.' : '' };
+      const result = await engine.chat(model, messages, {
+        web: { context: pick.context, doc: d.name, summary: pick.summary, whole: pick.whole, pages: pick.where.length > 0, imageAsk: belge.asksImage(last.content) },
+        mode,
+        signal: controller.signal,
+        onChunk: (text) => send('chat:chunk', { text }),
+      });
+      send('chat:done', { ...result, web: docWeb });
+      return;
+    }
     // Botun bilemeyeceği güncel konular (transfer, haber, fiyat…): uydurmak yerine arama düğmesi (bkz. site-search.js).
     // Döviz, hava gibi kendi kaynağımız olan sorular önce planLookup'a gider.
     // İngilizce-Türkçe sözlük ve dil bilgisi paketleri (bkz. sozluk.js, gramer.js): Vikisözlük'e gitmeden, internetsiz
+    // "Kendi paketinden baksana", "Vikipedi'den bakamaz mısın?": önceki soruya dönülür ve gerçekten bakılır (bkz. konu.js)
+    const again = !safety && !force && !mode && last?.role === 'user' ? sourceFollow(messages) : null;
+    if (again) {
+      last = { role: 'user', content: again.question };
+      messages = [...again.history, last];
+      if (again.web) force = 'web';
+    }
     const rules = !safety && last?.role === 'user' && force !== 'model'; // kural ve paket cevapları denensin mi
+    // Ödev modu: hazır paket cevabı yerine model adım adım anlatır; paketteki bilgi ona kaynak olarak verilir
+    if (mode === 'odev' && rules) {
+      const b = bilgiCevap(last.content, messages.slice(0, -1).filter((m) => m.role === 'user').map((m) => m.content));
+      const result = await engine.chat(model, messages, {
+        web: b ? { context: b.context || b.text, offline: true } : null,
+        mode,
+        signal: controller.signal,
+        onChunk: (text) => send('chat:chunk', { text }),
+      });
+      send('chat:done', { ...result, ...(b && { web: b.web }) });
+      return;
+    }
     const dict = !rules ? null : sozlukCevap(last.content) || gramerCevap(last.content);
     if (dict) {
       send('chat:chunk', { text: dict.text });
@@ -226,15 +343,20 @@ ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = ''
       send('chat:done', { direct: true, web: bilgi.web, alt: ALT_MODEL }); // paket yanlış konuyu seçtiyse: yapay zekâ cevaplasın
       return;
     }
-    const search = !rules || ownSource || bilgi ? null : siteSearch(last?.content);
+    const search = !rules || ownSource || bilgi ? null : siteSearch(last?.content) || linkFollow(messages);
     if (search) {
       send('chat:chunk', { text: search.text });
       send('chat:done', { direct: true, web: { sources: [], links: search.links }, alt: ALT_MODEL });
       return;
     }
     // İnternetten bakma: sadece güvenlik filtresinden geçen mesajlarda ve kullanıcının izniyle
-    let found = safety || force === 'model' ? null : bilgi ? { context: bilgi.context, offline: true, sources: bilgi.web.sources, note: bilgi.web.note } : await lookup(requestId, messages, controller.signal, send, force);
-    // Belirsizse ya da internete bakılmadan (izin yok, internet kapalı) cevaplanacaksa: "🌐 İnternetten bak" düğmesi
+    if (await lateSafety()) return;
+    // Günlük dille yazılmış uzun soruda aranacak konuyu model bulur (bkz. konu.js); sonra önce pakete, yoksa internete bakılır
+    const topic = safety || force === 'model' || bilgi ? null : await findTopic(messages, model, classify);
+    if (controller.signal.aborted) { send('chat:done', { stopped: true }); return; }
+    const topicPack = topic && packForTopic(topic);
+    let found = safety || force === 'model' ? null : topicPack ? topicPack : bilgi ? { context: bilgi.context, offline: true, sources: bilgi.web.sources, note: bilgi.web.note } : await lookup(requestId, messages, controller.signal, send, force, topic?.plan);
+    // Belirsizse ya da internete bakılmadan (izin yok, internet kapalı) cevaplanacaksa: "İnternetten bak" düğmesi
     const alt = found?.weak || (found?.note && !found.text && !found.sources?.length && !found.offline) ? ALT_WEB : undefined;
     if (found?.weak) found = null;
     if (controller.signal.aborted) { send('chat:done', { stopped: true }); return; }
@@ -248,7 +370,7 @@ ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = ''
       return;
     }
     const result = await engine.chat(model, messages, {
-      web: found,
+      web: found, voice,
       signal: controller.signal,
       onChunk: (text) => send('chat:chunk', { text }),
     });
@@ -256,7 +378,7 @@ ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = ''
     if (safety?.mode === 'append' && !result.stopped) send('chat:chunk', { text: safety.text });
     // Bilgi sorusunu hiçbir kaynağa bakmadan model kendi hafızasından cevapladıysa: uyarı + internetten bakma düğmesi.
     // Küçük model yanlış bilgiyi de kendinden emin yazar (ölçüm: kaynaksız bilgi sorularının ~%40'ı yanlış).
-    const hafiza = !web && !safety && !result.stopped && last?.role === 'user' && isKnowledgeQuestion(last.content);
+    const hafiza = !web && !safety && !result.stopped && last?.role === 'user' && (isKnowledgeQuestion(last.content) || !!needsTopic(messages, model));
     if (hafiza) send('chat:done', { ...result, web: { sources: [], note: MEMORY_NOTE, links: [googleLink(last.content)] }, alt: alt || ALT_WEB });
     else send('chat:done', { ...result, web, alt });
   } catch (err) {
@@ -511,7 +633,7 @@ ipcMain.handle('chats:save', (_e, chat) => inTurn(async () => {
   await renameRetry(file + '.tmp', file);
 }));
 
-// 👍/👎 gönderme izni: "sor" (varsayılan), "acik", "kapali". İnternet tamamen kapalıysa gönderme de kapalıdır.
+// Beğeni gönderme izni: "sor" (varsayılan), "acik", "kapali". İnternet tamamen kapalıysa gönderme de kapalıdır.
 // Geliştirirken GAAI_FORM ile sahte bir alıcı denenebilir; kurulu uygulamada bu ayar okunmaz.
 const testForm = !app.isPackaged && process.env.GAAI_FORM ? JSON.parse(process.env.GAAI_FORM) : null;
 const feedbackForm = testForm?.form || feedback.FORM;
@@ -533,7 +655,7 @@ ipcMain.handle('feedback:send', async (_e, item) => {
   return feedback.sendFeedback({ ...item, version: app.getVersion() }, { form: feedbackForm, ...(testForm && { base: testForm.base }) });
 });
 
-// 👍/👎 verilen cevapları tek bir yazı dosyasında topla (kullanıcı arkadaşına/geliştiriciye kendisi gönderebilsin).
+// Beğeni verilen cevapları tek bir yazı dosyasında topla (kullanıcı arkadaşına/geliştiriciye kendisi gönderebilsin).
 // Bu düğme hiçbir şey göndermez: dosyayı kullanıcı kaydeder, ne yapacağına kendisi karar verir.
 ipcMain.handle('feedback:export', async (event) => {
   await fs.mkdir(chatsDir(), { recursive: true });
@@ -561,11 +683,11 @@ ipcMain.handle('feedback:export', async (event) => {
   const down = items.filter((x) => x.feedback === 'down').length;
   const text = [
     `Golden Age AI ${app.getVersion()} · Değerlendirmelerim`,
-    `${new Date().toLocaleString('tr-TR')} · ${items.length} değerlendirme (👎 ${down} · 👍 ${items.length - down})`,
+    `${new Date().toLocaleString('tr-TR')} · ${items.length} değerlendirme (kötü: ${down} · iyi: ${items.length - down})`,
     '',
     ...items.map((x, i) => [
       '='.repeat(40),
-      `${i + 1}) ${x.feedback === 'down' ? '👎 Kötü' : '👍 İyi'}${x.note ? ` (${x.note})` : ''}`,
+      `${i + 1}) ${x.feedback === 'down' ? 'Kötü' : 'İyi'}${x.note ? ` (${x.note})` : ''}`,
       '', 'SORU:', x.question.trim(), '', 'CEVAP:', x.answer.trim(), '',
     ].join('\n')),
   ].join('\n');
@@ -606,6 +728,23 @@ async function deleteImagesOf(chatData) {
     try { await fs.rm(getImageEngine().imagePath(x), { force: true }); } catch { /* geçersiz kimlik ya da dosya yok */ }
   }
 }
+// Hiçbir sohbetin (silinenler dahil) kullanmadığı belgeler silinir
+async function purgeOrphanDocs() {
+  const files = await fs.readdir(docsDir()).catch(() => []);
+  if (!files.length) return;
+  const used = new Set();
+  for (const dir of [chatsDir(), path.join(chatsDir(), 'silinenler')]) {
+    for (const f of await fs.readdir(dir).catch(() => [])) {
+      if (!f.endsWith('.json')) continue;
+      try { const c = JSON.parse(await fs.readFile(path.join(dir, f), 'utf8')); if (c.doc?.id) used.add(c.doc.id); } catch { /* bozuk dosya */ }
+    }
+  }
+  const day = Date.now() - 24 * 3600 * 1000; // yeni eklenmiş ama sohbeti henüz kaydedilmemiş belgeler kalsın
+  for (const f of files) {
+    const file = path.join(docsDir(), f);
+    try { if (!used.has(f.replace(/\.json$/, '')) && (await fs.stat(file)).mtimeMs < day) await fs.rm(file, { force: true }); } catch { /* sonra */ }
+  }
+}
 async function purgeOldTrash() {
   const trash = path.join(chatsDir(), 'silinenler');
   const limit = Date.now() - TRASH_DAYS * 24 * 3600 * 1000;
@@ -618,6 +757,176 @@ async function purgeOldTrash() {
     } catch { /* okunamayan dosya: bir dahaki açılışta tekrar denenir */ }
   }
 }
+
+// Onaylı dosya ajanı: klasörü kullanıcı seçer; yollar ve planlar burada tutulur (arayüz sadece kimlik bilir,
+// başka bir yol gönderemez). Plan onaylanmadan hiçbir dosyaya dokunulmaz; her işlem geri alınabilir.
+const agentRoots = new Map(); // kimlik → klasör yolu
+const agentPlans = new Map(); // kimlik → { root, plan }
+const agentDone = new Map(); // kimlik → { root, done }
+ipcMain.handle('agent:pick', async (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const r = await dialog.showOpenDialog(win, { title: 'Düzenlenecek klasörü seç', properties: ['openDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  try {
+    const root = ajan.checkRoot(r.filePaths[0]);
+    const { files, folders } = await ajan.scan(root);
+    const id = crypto.randomUUID();
+    agentRoots.set(id, root);
+    const kinds = {};
+    for (const f of files) kinds[ajan.kindOf(f.name)] = (kinds[ajan.kindOf(f.name)] || 0) + 1;
+    return { id, name: path.basename(root), files: files.length, folders: folders.length, kinds };
+  } catch (err) {
+    return { error: err instanceof ajan.AgentError ? err.message : 'Bu klasörü açamadım.' };
+  }
+});
+ipcMain.handle('agent:plan', async (_e, { rootId, text, model }) => {
+  const root = agentRoots.get(rootId);
+  if (!root) return { error: 'Klasör seçimi kayboldu; klasör düğmesiyle klasörü tekrar seç.' };
+  const bad = checkChat(text);
+  if (bad) return { error: bad.text };
+  let intent = ajan.ruleIntent(text);
+  if (!intent && model) {
+    try { intent = ajan.parseIntent(await getEngine().complete(model, ajan.buildIntentRequest(text))); } catch { /* model yok ya da hata */ }
+  }
+  const CAN = 'Yapabildiklerim: dosyaları türüne göre (fotoğraf, video, belge…), tarihe göre ya da uzantısına göre klasörlere ayırmak, belirli dosyaları bir klasörde toplamak ve dosya adlarını düzeltmek.';
+  if (!intent || intent.islem === 'bilinmiyor') {
+    return { error: intent?.neden === 'silme' ? `Güvenlik için dosya silmem. ${CAN}` : `Bunu tam anlayamadım ya da yapamıyorum. ${CAN}` };
+  }
+  const plan = ajan.makePlan(await ajan.scan(root), intent);
+  if (!plan.length) return { error: 'Bu klasörde bu isteğe uyan, düzenlenecek bir dosya bulamadım. Her şey zaten yerinde görünüyor. 🙂' };
+  const id = crypto.randomUUID();
+  agentPlans.set(id, { root, plan });
+  return { id, what: ajan.describe(intent), plan: plan.slice(0, 200), total: plan.length, moves: plan.filter((s) => s.op === 'move').length, dirs: plan.filter((s) => s.op === 'mkdir').length };
+});
+ipcMain.handle('agent:apply', async (_e, planId) => {
+  const p = agentPlans.get(planId);
+  if (!p) return { error: 'Bu plan artık geçerli değil; isteğini tekrar yaz.' };
+  agentPlans.delete(planId); // aynı plan iki kez uygulanmasın
+  let done; let errors;
+  try { ({ done, errors } = await ajan.apply(p.root, p.plan)); } catch (err) { return { error: err instanceof ajan.AgentError ? err.message : 'İşlem yapılamadı.' }; }
+  const id = crypto.randomUUID();
+  agentDone.set(id, { root: p.root, done });
+  await fs.appendFile(path.join(app.getPath('userData'), 'dosya-ajani.log'), `${new Date().toISOString()} ${p.root}: ${done.length} işlem, ${errors.length} hata\n`, 'utf8').catch(() => {});
+  return { id, moved: done.filter((s) => s.op === 'move').length, dirs: done.filter((s) => s.op === 'mkdir').length, errors };
+});
+ipcMain.handle('agent:undo', async (_e, doneId) => {
+  const d = agentDone.get(doneId);
+  if (!d) return { error: 'Bu işlem artık geri alınamıyor (uygulama kapatılıp açılmış olabilir).' };
+  agentDone.delete(doneId);
+  try { return await ajan.undo(d.root, d.done); } catch { return { error: 'Geri alınamadı.' }; }
+});
+ipcMain.handle('agent:open', (_e, rootId) => { const r = agentRoots.get(rootId); if (r) shell.openPath(r); });
+
+// Sesli konuşma: ses modeli durumu, indirme ve sesi yazıya çevirme (internetsiz)
+ipcMain.handle('voice:status', () => getSpeechEngine().status());
+ipcMain.handle('voice:pull', async (event) => {
+  try {
+    await getSpeechEngine().downloadModel((p) => { if (!event.sender.isDestroyed()) event.sender.send('voice:progress', p); });
+    return { ok: true };
+  } catch (err) {
+    return { error: /abort/i.test(err.name + err.message) ? 'İndirme durduruldu.' : `İndirme başarısız: ${err.message}` };
+  }
+});
+ipcMain.handle('voice:pull-cancel', () => getSpeechEngine().cancelDownload());
+let voiceTurn = Promise.resolve(); // aynı anda tek çeviri (zayıf bilgisayarda iki whisper birden yavaşlatır)
+ipcMain.handle('voice:transcribe', (_e, data) => {
+  const job = voiceTurn.then(async () => {
+    try {
+      return await getSpeechEngine().transcribe(Buffer.from(data));
+    } catch (err) {
+      return { error: err.message };
+    }
+  });
+  voiceTurn = job.catch(() => {});
+  return job;
+});
+
+// Sınav modu: sıradaki çoktan seçmeli soru. Kaynak: belge (varsa) > bilgi paketi > modelin kendi bilgisi.
+// Dönüş: { quiz, used, where, grounded } ya da { error }
+ipcMain.handle('quiz:next', async (_e, { model, doc = '', topic = '', asked = [], answers = [], used = [] }) => {
+  topic = String(topic || '').slice(0, 200);
+  // Küçük model yanlış anahtarlı soru yazabiliyor: sınav en az 4B modelle (Safa, 2026-12-15) ya da Gemma 4 E2B ile (2026-12-21)
+  if (!ders.canQuiz(model)) {
+    return { error: `Sınav sorularını doğru hazırlayabilmem için daha güçlü bir model gerekiyor. Üstteki model listesinden Gemma 4 E2B'yi ya da 4B ve üstü bir modeli seçebilir ya da "Bilgisayarım" bölümünden indirebilirsin. Küçük modelle sınav yaparsam sana yanlış bilgi öğretebilirim.`, needModel: true };
+  }
+  if (topic) {
+    const bad = checkChat(topic);
+    if (bad) return { error: bad.text };
+  }
+  let source = '';
+  let where = '';
+  let index = -1;
+  if (doc) {
+    let d = null;
+    try { d = await getDoc(doc); } catch { /* silinmiş */ }
+    if (!d) return { error: 'Sohbete eklenen belgeyi bulamadım; silinmiş olabilir.' };
+    index = ders.pickChunk(d.chunks, used);
+    if (index < 0) return { error: 'Bu belgeden sorabileceğim yeni bir bölüm kalmadı. 🎉' };
+    source = d.chunks[index].text + (d.chunks[index + 1] && d.chunks[index].text.length < 500 ? `\n${d.chunks[index + 1].text}` : '');
+    where = `${d.name}${d.chunks[index].where ? `, ${d.chunks[index].where}` : ''}`;
+  } else if (topic) {
+    // Paketteki metin parçalara bölünür; her soru başka bir parçadan (aynı metinden 5 farklı soru küçük modele zor)
+    const b = bilgiCevap(topic) || bilgiCevap(`${topic} nedir`);
+    const full = b?.madde?.bolumler ? b.madde.bolumler.map((x) => (x.paragraflar || []).join('\n\n')).join('\n\n') : b?.text || b?.context || '';
+    const chunks = full ? belge.split(full, '').filter((c) => c.text.length >= 120) : [];
+    index = chunks.length ? ders.pickChunk(chunks, used) : -1;
+    if (index >= 0) {
+      source = chunks[index].text;
+      where = b.web?.sources?.[0] ? `${b.web.sources[0].name}${b.web.sources[0].title ? `, ${b.web.sources[0].title}` : ''}` : '';
+    }
+  }
+  if (!source && !topic) return { error: 'Hangi konuda sınav olalım? Konuyu yazıp tekrar dene ya da ataş düğmesiyle bir belge ekle.' };
+  // Hafızadan soru yok: model kendi bilgisinden yanlış anahtarlı soru yazabiliyor
+  if (!source) return { error: `"${topic}" konusu bilgi paketlerimde yok, kendi hafızamdan soru hazırlarsam yanlış olabilir. Konuyla ilgili bir ders notunu ya da PDF'i ataş düğmesiyle eklersen ondan soru hazırlarım.` };
+  const text = source;
+  const engine = getEngine();
+  const tried = [];
+  for (let i = 0; i < 4; i++) {
+    try {
+      // Her deneme başka bir cümleden; model sadece o cümleyi ve çevresini görür
+      const focus = ders.pickFocus(text, asked, tried);
+      tried.push(focus);
+      const window = focus ? ders.focusWindow(text, focus) : text;
+      const raw = await engine.complete(model, ders.buildQuizRequest(window, focus));
+      const quiz = ders.parseQuiz(raw, window, asked, answers);
+      if (process.env.DERS_DEBUG) require('fs').appendFileSync(process.env.DERS_DEBUG, `\n[${i}] ${quiz ? 'geçti' : 'atıldı #' + ders.lastReject} ${raw}`);
+      if (!quiz) continue;
+      // Öz kontrol: model soruyu metne bakarak bir daha cevaplasın; aynı şıkkı bulamazsa soru atılır
+      const check = (await engine.complete(model, ders.buildCheckRequest(window, quiz))).trim().toUpperCase();
+      if (process.env.DERS_DEBUG) require('fs').appendFileSync(process.env.DERS_DEBUG, ` | öz kontrol ${check} (doğru ${'ABCD'[quiz.dogru]})`);
+      if ('ABCD'.indexOf(check) !== quiz.dogru) continue;
+      return { quiz, used: index, where, grounded: true };
+    } catch (err) {
+      return { error: `Soru hazırlanamadı: ${err.message}` };
+    }
+  }
+  return { error: 'Bu kısımdan iyi bir soru çıkaramadım. Tekrar dener misin?' };
+});
+
+// Belge seç ve oku. Dönüş: { id, name, pages, chars, cut } ya da { error } ya da null (vazgeçildi)
+ipcMain.handle('doc:open', async (event, given) => {
+  let file = typeof given === 'string' && given ? given : '';
+  if (!file) {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Belge seç',
+      properties: ['openFile'],
+      filters: [{ name: 'Belgeler (PDF, Word, metin)', extensions: ['pdf', 'docx', 'txt', 'md'] }],
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    file = r.filePaths[0];
+  }
+  try {
+    const doc = await belge.load(file);
+    const id = crypto.randomUUID();
+    await fs.mkdir(docsDir(), { recursive: true });
+    await fs.writeFile(docFile(id), JSON.stringify(doc), 'utf8');
+    docCache.set(id, doc);
+    return { id, name: doc.name, pages: doc.pageCount, chars: doc.chars, cut: doc.cut };
+  } catch (err) {
+    return { error: err instanceof belge.BelgeError ? err.message : 'Bu dosyayı açamadım.' };
+  }
+});
 
 ipcMain.handle('chats:delete', (_e, id) => inTurn(async () => {
   const file = chatFile(id);
@@ -638,7 +947,7 @@ ipcMain.handle('chats:delete', (_e, id) => inTurn(async () => {
     `${new Date().toISOString()} sohbet silindi: ${id}\n`, 'utf8');
 }));
 
-app.whenReady().then(() => { setupUpdater(createWindow()); purgeOldTrash().catch(() => {}); });
+app.whenReady().then(() => { setupUpdater(createWindow()); purgeOldTrash().then(purgeOrphanDocs).catch(() => {}); });
 app.on('window-all-closed', () => app.quit());
 
 // Uygulama kapanırken motoru kapat: kullanıcının RAM'i boşuna dolu kalmasın

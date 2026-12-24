@@ -9,18 +9,18 @@ const chatListEl = $('chatList');
 
 let chat = null;     // Açık sohbet: { id, title, model, createdAt, updatedAt, messages: [...] }
 let current = null;  // Şu an cevap yazan istek: { id, turn, bubble, text } (fotoğrafta image: true)
-let imageMode = false; // "🎨 Fotoğraf" düğmesi açık mı
+let imageMode = false; // "Fotoğraf" düğmesi açık mı
 
 // ---------- Mesajları ekrana çizme ----------
 
 // Boş sohbetteki örnek kartlar: tıklanınca soru gönderilmez, yazma kutusuna yazılır (kullanıcı değiştirip gönderir)
 const SUGGESTIONS = [
-  { title: '📐 Matematik çöz', text: '2x + 5 = 17 denklemini adım adım çöz' },
-  { title: '📖 İngilizce kelime', text: 'go fiilinin V2 ve V3 hâli ne?' },
-  { title: '📝 Konu anlat', text: 'Fotosentezi 9. sınıf seviyesinde anlat' },
-  { title: '✍️ Yazı yaz', text: 'Okul gezisi hakkında kısa bir hikâye yaz' },
-  { title: '💻 Kod yaz', text: 'Python ile basit bir hesap makinesi yaz' },
-  { title: '🎨 Fotoğraf çiz', text: 'Gün batımında sahilde bir deniz feneri', image: true },
+  { icon: 'ruler', title: 'Matematik çöz', text: '2x + 5 = 17 denklemini adım adım çöz' },
+  { icon: 'lang', title: 'İngilizce kelime', text: 'go fiilinin V2 ve V3 hâli ne?' },
+  { icon: 'book', title: 'Konu anlat', text: 'Fotosentezi 9. sınıf seviyesinde anlat' },
+  { icon: 'feather', title: 'Yazı yaz', text: 'Okul gezisi hakkında kısa bir hikâye yaz' },
+  { icon: 'code', title: 'Kod yaz', text: 'Python ile basit bir hesap makinesi yaz' },
+  { icon: 'brush', title: 'Fotoğraf çiz', text: 'Gün batımında sahilde bir deniz feneri', image: true },
 ];
 
 function showEmpty() {
@@ -35,7 +35,7 @@ function showEmpty() {
     card.type = 'button';
     card.className = 'wcard';
     const b = document.createElement('b');
-    b.textContent = s.title;
+    window.icons.label(b, s.icon, s.title);
     const span = document.createElement('span');
     span.textContent = `"${s.text}"`;
     card.append(b, span);
@@ -52,6 +52,7 @@ function showEmpty() {
 
 // Düğme simgeleri (sabit metin; kullanıcı verisi içermez)
 const ICONS = {
+  speak: '<svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>',
   copy: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>',
   check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>',
@@ -61,8 +62,8 @@ const ICONS = {
   down: '<svg viewBox="0 0 24 24"><path d="M7 14V4H4v10z"/><path d="M7 14l4 7a2 2 0 0 0 3-2l-1-4h6a2 2 0 0 0 2-2.3l-1.3-7A2 2 0 0 0 17.7 4H7"/></svg>',
 };
 
-// 👍 / 👎: bu bilgisayarda, sohbetin içinde saklanır. Geliştiriciye sadece kullanıcı izin verirse gönderilir (feedback.js).
-// "Yeniden oluştur" ya da düzenleme 👍/👎 verilmiş bir cevabı siler. Değerlendirme kaybolmasın diye
+// Beğen / beğenme: bu bilgisayarda, sohbetin içinde saklanır. Geliştiriciye sadece kullanıcı izin verirse gönderilir (feedback.js).
+// "Yeniden oluştur" ya da düzenleme beğeni verilmiş bir cevabı siler. Değerlendirme kaybolmasın diye
 // soru + cevap + değerlendirme sohbet dosyasında ayrı bir listede (ekranda görünmez) saklanır.
 function keepFeedback(fromIndex) {
   chat.messages.slice(fromIndex).forEach((m, i) => {
@@ -123,13 +124,15 @@ function buildTurn(m, index) {
   const turn = document.createElement('div');
   turn.className = `turn ${m.role}`;
   if (m.image) return buildImageTurn(m, turn);
+  if (m.quiz) { turn.dataset.i = String(index); return buildQuizTurn(m, turn, index); }
+  if (m.agent) return buildAgentTurn(m, turn, index);
   const bubble = document.createElement('div');
   bubble.className = `msg ${m.role}`;
   setContent(bubble, m.role, m.content);
   if (m.mode === 'image') {
     const tag = document.createElement('div');
     tag.className = 'modetag';
-    tag.textContent = '🎨 Fotoğraf isteği';
+    window.icons.label(tag, 'brush', 'Fotoğraf isteği');
     bubble.prepend(tag);
   }
   turn.appendChild(bubble);
@@ -142,6 +145,7 @@ function buildTurn(m, index) {
     bar.appendChild(iconButton('edit', 'Düzenle', () => startEdit(index)));
   } else {
     bar.append(...feedbackButtons(m));
+    bar.appendChild(iconButton('speak', 'Sesli oku', () => speak(m.content)));
     bar.appendChild(iconButton('retry', 'Yeniden oluştur', regenerate)); // sadece son cevapta görünür (CSS)
     if (m.meta) {
       const meta = document.createElement('span');
@@ -164,7 +168,8 @@ function altLine(alt) {
   text.textContent = 'Bunu mu demek istedin?';
   const btn = document.createElement('button');
   btn.className = 'altbtn';
-  btn.textContent = alt.label;
+  // Eski sohbetlerde düğme yazısı emojiyle kayıtlı: emojiyi at, simgeyi türüne göre koy
+  window.icons.label(btn, alt.force === 'web' ? 'globe' : 'chat', window.icons.strip(alt.label));
   btn.addEventListener('click', () => regenerate(alt.force));
   line.append(text, btn);
   return line;
@@ -219,7 +224,7 @@ function scrollToBottom(force) {
 
 // Kod bloklarındaki "Kopyala" düğmeleri (kod blokları sonradan eklendiği için tek bir dinleyici yeterli)
 messagesEl.addEventListener('click', async (e) => {
-  // Formül: "📋 LaTeX" düğmesi ya da satır içi formüle tıklama, formülün LaTeX yazılışını kopyalar
+  // Formül: "LaTeX" düğmesi ya da satır içi formüle tıklama, formülün LaTeX yazılışını kopyalar
   const tex = e.target.closest('.texcopy') || e.target.closest('.msg.assistant math');
   if (tex) {
     const math = tex.matches('math') ? tex : tex.parentElement.querySelector('math');
@@ -228,7 +233,7 @@ messagesEl.addEventListener('click', async (e) => {
     await navigator.clipboard.writeText(src);
     const flash = tex.matches('math') ? tex.closest('.math') || tex : tex;
     flash.classList.add('copied');
-    if (tex.classList.contains('texcopy')) { tex.textContent = '✓ Kopyalandı'; setTimeout(() => { tex.textContent = '📋 LaTeX'; }, 1500); }
+    if (tex.classList.contains('texcopy')) { window.icons.label(tex, 'check', 'Kopyalandı'); setTimeout(() => { window.icons.label(tex, 'copy', 'LaTeX'); }, 1500); }
     setTimeout(() => flash.classList.remove('copied'), 900);
     return;
   }
@@ -328,19 +333,29 @@ function dropPendingAsk() {
 }
 
 function newChat() {
+  endVoice();
+  speaker.stop();
   dropPendingAsk();
   if (current) return; // cevap yazılırken sohbet değiştirme
   chat = null;
+  pendingDoc = null;
+  showDoc();
+  agentRoot = null;
+  showAgent();
   showEmpty();
   renderChatList();
   input.focus();
 }
 
 async function openChat(id) {
+  endVoice();
+  speaker.stop();
   if (chat?.id === id) return;
   dropPendingAsk();
   if (current) return;
   chat = await window.api.loadChat(id);
+  pendingDoc = null;
+  showDoc();
   if (chat.model && [...modelSel.options].some((o) => o.value === chat.model)) modelSel.value = chat.model;
   renderMessages();
   renderChatList();
@@ -399,7 +414,7 @@ async function renderChatList() {
   const ordered = query ? chats : [...chats.filter((c) => c.pinned), ...chats.filter((c) => !c.pinned)];
   for (const c of ordered) {
     if (!query) {
-      const g = c.pinned ? '📌 Sabitlenenler' : window.chatlist.groupOf(c.updatedAt);
+      const g = c.pinned ? 'Sabitlenenler' : window.chatlist.groupOf(c.updatedAt);
       if (g !== group) { group = g; heading(g); }
     }
     const item = document.createElement('div');
@@ -407,16 +422,19 @@ async function renderChatList() {
     item.dataset.id = c.id;
     const icon = document.createElement('span');
     icon.className = 'cicon';
-    icon.textContent = c.icon || '💬';
+    // Eski sohbetlerde simge emoji olarak kayıtlı olabilir
+    icon.innerHTML = window.icons.svg(window.icons.names.includes(c.icon) ? c.icon : window.icons.nameOf(c.icon) || 'chat');
     const title = document.createElement('span');
     title.className = 'title';
-    title.title = c.title;
-    title.append(...highlight(c.title, query));
+    // Eski sınav sohbetlerinin başlığı "📝 Sınav: …" diye kayıtlı: listede emojisiz göster
+    const shown = String(c.title || '').replace(/^📝\s*/u, '');
+    title.title = shown;
+    title.append(...highlight(shown, query));
     const del = document.createElement('button');
     del.className = 'del';
     del.type = 'button';
     del.title = 'Sil';
-    del.textContent = '🗑';
+    del.innerHTML = window.icons.svg('trash');
     del.addEventListener('click', (e) => { e.stopPropagation(); deleteChat(c.id); });
     item.append(icon, title, del);
     item.addEventListener('click', () => openChat(c.id));
@@ -452,7 +470,7 @@ const chatMenu = $('chatMenu');
 let menuChat = null;
 function openChatMenu(c, item, e) {
   menuChat = { ...c, item };
-  chatMenu.querySelector('[data-act=pin]').textContent = c.pinned ? '📌 Sabitlemeyi kaldır' : '📌 En üste sabitle';
+  window.icons.label(chatMenu.querySelector('[data-act=pin]'), 'pin', c.pinned ? 'Sabitlemeyi kaldır' : 'En üste sabitle');
   chatMenu.hidden = false;
   const { innerWidth: w, innerHeight: h } = window;
   const r = chatMenu.getBoundingClientRect();
@@ -524,16 +542,66 @@ function refreshTitle() {
 // Kısa başlık (fotoğraf dosyası adı için)
 const makeTitle = (text) => window.chatlist.short(text, 40);
 
+// ---------- Belgeyle konuşma ----------
+// Sohbete bir belge eklenir; o sohbetteki sorular belgeye göre cevaplanır.
+// Sohbet başlamadan eklenen belge ilk mesajla birlikte sohbete bağlanır.
+let pendingDoc = null;
+const docOf = () => chat?.doc || pendingDoc;
+function showDoc() {
+  const d = docOf();
+  $('docbar').hidden = !d;
+  if (d) window.icons.label($('docname'), 'file', `${d.name}${d.pages ? ` · ${d.pages} sayfa` : ''} · Sorularını bu belgeye göre cevaplıyorum`);
+  input.placeholder = d ? 'Belge hakkında bir şey sor… (örn. "Bunu özetle")' : sendHint();
+}
+async function attachDoc(file) {
+  if (current) return;
+  const btn = $('attach');
+  btn.disabled = true;
+  btn.innerHTML = window.icons.svg('wait');
+  try {
+    const d = await window.api.openDoc(file);
+    if (!d) return;
+    if (d.error) { messagesEl.appendChild(buildNote(d.error, true)); scrollToBottom(true); return; }
+    const meta = { id: d.id, name: d.name, pages: d.pages };
+    if (chat) { chat.doc = meta; saveChat(); } else pendingDoc = meta;
+    showDoc();
+    if (d.cut) messagesEl.appendChild(buildNote('Belge çok uzun olduğu için sadece ilk ~300 sayfasını okuyabildim.', false));
+    input.focus();
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = window.icons.svg('clip');
+  }
+}
+$('attach').addEventListener('click', () => attachDoc());
+$('docremove').addEventListener('click', () => {
+  if (current) return;
+  if (chat?.doc) { delete chat.doc; saveChat(); }
+  pendingDoc = null;
+  showDoc();
+});
+// Dosyayı pencereye sürükleyip bırakmak da olur
+document.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
+document.addEventListener('drop', (e) => {
+  const f = e.dataTransfer?.files?.[0];
+  if (!f) return;
+  e.preventDefault();
+  const p = window.api.filePath(f);
+  if (p) attachDoc(p);
+});
+
 // ---------- Gönderme ve cevap akışı ----------
 
 function setBusy(busy) {
-  sendBtn.textContent = busy ? 'Durdur' : 'Gönder';
+  sendBtn.innerHTML = window.icons.svg(busy ? 'stop' : 'send');
+  sendBtn.title = busy ? 'Durdur' : 'Gönder';
+  sendBtn.setAttribute('aria-label', sendBtn.title);
   sendBtn.classList.toggle('stop', busy);
   document.body.classList.toggle('busy', busy); // yazarken düzenle / yeniden oluştur gizlenir
 }
 
 $('composer').addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (!voiceSending) endVoice(); // Durdur'a basıldı ya da elle yazıldı: sesli konuşma biter
   if (current) { window.api.stop(current.id); return; } // Durdur düğmesi
 
   const text = input.value.trim();
@@ -553,18 +621,20 @@ $('composer').addEventListener('submit', async (e) => {
   input.style.height = '';
 
   if (!chat) {
-    chat = { id: crypto.randomUUID(), title: makeTitle(text), createdAt: Date.now(), messages: [] };
+    chat = { id: crypto.randomUUID(), title: makeTitle(text), createdAt: Date.now(), messages: [], ...(pendingDoc && { doc: pendingDoc }) };
+    pendingDoc = null;
     messagesEl.innerHTML = '';
   }
   messagesEl.querySelectorAll('.note').forEach((n) => n.remove()); // eski "durduruldu/hata" satırları
   chat.model = modelSel.value;
-  const msg = wantsImage ? { role: 'user', content: text, mode: 'image' } : { role: 'user', content: text };
+  const msg = agentRoot && !wantsImage ? { role: 'user', content: text, agentMsg: true } : wantsImage ? { role: 'user', content: text, mode: 'image' } : { role: 'user', content: text };
   chat.messages.push(msg);
   refreshTitle();
   messagesEl.appendChild(buildTurn(msg, chat.messages.length - 1));
   scrollToBottom(true);
   saveChat().then(renderChatList); // beklenmez: beklerken tekrar Enter'a basılırsa iki cevap birden başlıyordu
-  respond();
+  if (msg.agentMsg) agentRequest(text);
+  else respond();
 });
 
 // Son kullanıcı mesajına göre cevap: fotoğraf isteğiyse çiz, değilse yaz
@@ -590,9 +660,12 @@ function generate(force = '') {
   scrollToBottom();
   current = { id: crypto.randomUUID(), turn, bubble, text: '' };
   setBusy(true);
+  if (voiceOn) speaker.begin((ok) => { // cevabın okunması bitti: sıra kullanıcıda
+    if (ok && voiceOn && chat === voiceChat) startRec(); else endVoice();
+  });
   // Fotoğraf istekleri ve fotoğraflar sohbet modeline gönderilmez (onları göremez, kafası karışır)
-  const textOnly = chat.messages.filter((m) => !m.image && m.mode !== 'image');
-  window.api.chat({ requestId: current.id, model: chat.model, messages: textOnly, ...(force && { force }) });
+  const textOnly = chat.messages.filter((m) => !m.image && m.mode !== 'image' && !m.quiz && !m.quizStart && !m.agent && !m.agentMsg);
+  window.api.chat({ requestId: current.id, model: chat.model, messages: textOnly, ...(force && { force }), ...(chat.doc && { doc: chat.doc.id }), ...(studyMode && { mode: studyMode }), ...(voiceOn && { voice: true }) });
 }
 
 // İlk kelime gelene kadar: yanıp sönen üç nokta ve ne yapıldığı
@@ -615,12 +688,13 @@ window.api.onWeb(({ requestId, state, sourceName, query }) => {
   if (!current || current.image || requestId !== current.id) return;
   const { id, bubble } = current;
   current.asking = state === 'ask';
+  if (voiceOn) { if (state === 'ask') speaker.say(VOICE_TEXT.izin); voiceState(state === 'ask' ? 'izin' : 'dusun'); }
   bubble.classList.toggle('cursor', state !== 'ask');
   if (state === 'ask') bubble.replaceChildren(window.web.askCard({ sourceName, query }, (answer) => window.api.answerWeb(id, answer)));
   else if (state === 'looking') {
     const note = document.createElement('span');
     note.className = 'muted';
-    note.textContent = `🌐 ${sourceName} sitesine bakılıyor… `;
+    window.icons.label(note, 'globe', `${sourceName} sitesine bakılıyor… `);
     bubble.replaceChildren(note);
   } else bubble.replaceChildren(thinking());
   scrollToBottom();
@@ -631,6 +705,7 @@ window.api.onChunk(({ requestId, text }) => {
   current.text += text;
   setContent(current.bubble, 'assistant', current.text);
   scrollToBottom();
+  if (voiceOn) speaker.feed(current.text);
 });
 
 window.api.onDone(async ({ requestId, stats, stopped, looped, drifted, truncated, fixed, direct, web, alt }) => {
@@ -649,9 +724,11 @@ window.api.onDone(async ({ requestId, stats, stopped, looped, drifted, truncated
         (truncated ? ' · Uzunluk sınırına ulaşıldı' : '');
   if (!text) {
     turn.replaceWith(buildNote(meta, false));
+    if (stopped && voiceOn) speaker.finish(true); else endVoice();
     return;
   }
   const msg = { role: 'assistant', content: text, meta };
+  if (voiceOn) { if (stopped) speaker.finish(true); else speaker.feed(text, true); } // durdurulduysa okuma kesilir, yine dinlenir
   if (web) msg.web = web;
   if (alt && !stopped) msg.alt = alt;
   chat.messages.push(msg);
@@ -663,6 +740,7 @@ window.api.onDone(async ({ requestId, stats, stopped, looped, drifted, truncated
 window.api.onError(({ requestId, message }) => {
   if (!current || current.image || requestId !== current.id) return;
   current.turn.replaceWith(buildNote('Hata: ' + message, true));
+  endVoice();
   current = null;
   setBusy(false);
 });
@@ -829,7 +907,7 @@ function showImageInstall() {
   const card = document.createElement('div');
   card.className = 'msg assistant installcard';
   card.innerHTML =
-    '<div class="name">🎨 Fotoğraf üretmek için fotoğraf modeli gerekiyor</div>' +
+    '<div class="name">' + window.icons.svg('brush') + 'Fotoğraf üretmek için fotoğraf modeli gerekiyor</div>' +
     '<div class="sub">Bir kere indirilir (2,2 GB), sonra internetsiz çalışır. Fotoğraflar sadece bu bilgisayarda kalır.</div>' +
     '<div class="license">Model: DreamShaper 8 (CreativeML OpenRAIL-M lisansı). İndirerek lisanstaki kurallara uymayı ' +
     'kabul edersin: yasa dışı, birine zarar veren, taciz eden, yanlış bilgi yayan veya birini kandırmaya yönelik ' +
@@ -956,15 +1034,520 @@ function setImageMode(on) {
   btn.classList.toggle('on', on);
   btn.setAttribute('aria-pressed', String(on));
   input.placeholder = on
-    ? 'Ne çizmemi istersin? Örn: denizin kenarında kırmızı bir deniz feneri'
+    ? 'Ne çizmemi istersin? (örn. kırmızı bir deniz feneri)'
     : sendHint();
 }
 // Gönderme tuşu Ayarlar > Sohbet'ten seçilir: Enter (varsayılan) ya da Ctrl+Enter
 const ctrlSends = () => window.theme.get().enter === 'ctrl';
-const sendHint = () => (ctrlSends() ? 'Bir şey sor… (Ctrl+Enter: gönder, Enter: yeni satır)' : 'Bir şey sor… (Enter: gönder, Shift+Enter: yeni satır)');
+// Kısayol bilgisi kutunun içinde değil, alttaki araç satırında küçük yazı olarak durur (kutudan taşıyordu)
+const sendHint = () => {
+  $('keyHint').textContent = ctrlSends() ? 'Ctrl+Enter gönderir · Enter yeni satır' : 'Enter gönderir · Shift+Enter yeni satır';
+  return 'Bir şey sor…';
+};
 window.theme.onChange(() => setImageMode(imageMode));
 input.placeholder = sendHint();
+setBusy(false); // Gönder düğmesinin simgesi
 $('imageMode').addEventListener('click', () => { setImageMode(!imageMode); input.focus(); });
+
+// ---------- Onaylı dosya ajanı ----------
+// Klasör düğmesiyle klasör seçilir; sonraki mesajlar ajana gider ("türüne göre ayır"). Ajan önce planı gösterir,
+// kullanıcı onaylamadan hiçbir dosyaya dokunmaz. Silme yok; her işlem geri alınabilir.
+let agentRoot = null; // { id, name, files }
+function showAgent() {
+  $('agentbar').hidden = !agentRoot;
+  if (agentRoot) window.icons.label($('agentname'), 'folder', `Dosya ajanı: ${agentRoot.name} klasörü · ${agentRoot.files} dosya · Ne yapmamı istediğini yaz`);
+}
+function pushAgent(agent, content) {
+  if (!chat) { chat = { id: crypto.randomUUID(), title: makeTitle(`Dosya ajanı: ${agentRoot?.name || ''}`), createdAt: Date.now(), messages: [] }; messagesEl.innerHTML = ''; }
+  const m = { role: 'assistant', content, agent };
+  chat.messages.push(m);
+  messagesEl.appendChild(buildTurn(m, chat.messages.length - 1));
+  scrollToBottom(true);
+  saveChat().then(renderChatList);
+  return m;
+}
+$('agentBtn').addEventListener('click', async () => {
+  if (current) return;
+  const r = await window.api.agentPick();
+  if (!r) return;
+  if (r.error) { messagesEl.appendChild(buildNote(r.error, true)); scrollToBottom(true); return; }
+  agentRoot = r;
+  showAgent();
+  const kinds = Object.entries(r.kinds).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${k.toLocaleLowerCase('tr')}`).join(', ');
+  pushAgent({ kind: 'info' }, `**${r.name}** klasörünü seçtin: ${r.files} dosya${kinds ? ` (${kinds})` : ''}.\n\nNe yapmamı istersin? Örnekler:\n- "Dosyaları türüne göre ayır"\n- "Fotoğrafları yıllara göre ayır"\n- "PDF'leri \"Okul\" adlı klasöre topla"\n- "Dosya adlarını düzelt"\n\nNe yapacağımı önce sana göstereceğim; sen onaylamadan hiçbir dosyaya dokunmam ve hiçbir dosyayı silmem.`);
+  input.focus();
+});
+$('agentremove').addEventListener('click', () => { agentRoot = null; showAgent(); });
+
+async function agentRequest(text) {
+  current = { id: crypto.randomUUID(), agent: true };
+  setBusy(true);
+  let r;
+  try { r = await window.api.agentPlan({ rootId: agentRoot.id, text, model: modelSel.value || '' }); } catch (err) { r = { error: err.message }; }
+  current = null;
+  setBusy(false);
+  if (r.error) { pushAgent({ kind: 'info' }, r.error); return; }
+  pushAgent({ kind: 'plan', planId: r.id, what: r.what, plan: r.plan, total: r.total, moves: r.moves, dirs: r.dirs, state: 'bekliyor' },
+    `Plan: ${r.what}. ${r.dirs} yeni klasör, ${r.moves} dosya taşınacak/adı değişecek.`);
+}
+
+function buildAgentTurn(m, turn, index) {
+  const a = m.agent;
+  const bubble = document.createElement('div');
+  bubble.className = 'msg assistant agentcard';
+  if (a.kind !== 'plan') { setContent(bubble, 'assistant', m.content); turn.appendChild(bubble); return turn; }
+  const head = document.createElement('div');
+  head.className = 'quizhead';
+  window.icons.label(head, 'folder', `Plan: ${a.what}`);
+  const sum = document.createElement('div');
+  sum.textContent = `${a.dirs ? `${a.dirs} yeni klasör oluşturulacak, ` : ''}${a.moves} dosya taşınacak ya da adı değişecek. Hiçbir dosya silinmeyecek.`;
+  const list = document.createElement('ul');
+  list.className = 'agentlist';
+  for (const s of a.plan.slice(0, 25)) {
+    const li = document.createElement('li');
+    if (s.op === 'mkdir') window.icons.label(li, 'folder', `Yeni klasör: ${s.to}`);
+    else if (s.to.includes('/')) window.icons.label(li, 'file', `${s.from} → ${s.to.split('/')[0]}/`);
+    else window.icons.label(li, 'edit', `${s.from} → ${s.to}`);
+    list.appendChild(li);
+  }
+  if (a.total > 25) { const li = document.createElement('li'); li.textContent = `… ve ${a.total - 25} işlem daha`; list.appendChild(li); }
+  bubble.append(head, sum, list);
+  const bar = document.createElement('div');
+  bar.className = 'altline';
+  const btn = (ic, label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'altbtn'; window.icons.label(b, ic, label); b.addEventListener('click', fn); bar.appendChild(b); return b; };
+  const redraw = () => { turn.replaceWith(buildTurn(m, index)); saveChat(); };
+  if (a.state === 'bekliyor') {
+    btn('check', 'Onayla ve uygula', async () => {
+      bar.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+      const r = await window.api.agentApply(a.planId);
+      if (r.error) { a.state = 'hata'; a.result = r.error; } else { a.state = 'yapildi'; a.doneId = r.id; a.result = `Tamam: ${r.moved} dosya düzenlendi${r.dirs ? `, ${r.dirs} klasör oluşturuldu` : ''}.${r.errors.length ? ` ${r.errors.length} dosyada sorun oldu: ${r.errors.slice(0, 3).join('; ')}` : ''}`; }
+      redraw();
+    });
+    btn('x', 'Vazgeç', () => { a.state = 'iptal'; a.result = 'Vazgeçildi, hiçbir dosyaya dokunmadım.'; redraw(); });
+  } else {
+    bar.append(a.result || '');
+    if (a.state === 'yapildi' && a.doneId) {
+      btn('undo', 'Geri al', async () => {
+        bar.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+        const r = await window.api.agentUndo(a.doneId);
+        a.state = 'geri'; a.result = r.error || (r.errors?.length ? `Çoğu geri alındı; ${r.errors.length} dosyada sorun oldu.` : 'Geri alındı, dosyalar eski yerlerinde.');
+        redraw();
+      });
+      if (agentRoot) btn('folderOpen', 'Klasörü aç', () => window.api.agentOpen(agentRoot.id));
+    }
+  }
+  turn.append(bubble, bar);
+  return turn;
+}
+
+// ---------- Sesli konuşma ----------
+// Mikrofon düğmesi karşılıklı konuşmayı başlatır: kullanıcı susunca ses bu bilgisayarda yazıya çevrilir (whisper.cpp),
+// mesaj gönderilir, cevap yazılırken cümle cümle Windows'un sesiyle okunur, okuma bitince yeniden dinlenir (2026-12-22).
+// 8 saniye konuşulmazsa, "Bitir"e basılırsa ya da başka sohbete geçilirse mikrofon kapanır.
+// Hiçbir ses kaydı saklanmaz ya da gönderilmez.
+let rec = null; // { stream, ctx, node, chunks, timer }
+let voiceOn = false; // karşılıklı konuşma açık mı
+let voiceChat = null; // konuşmanın geçtiği sohbet (başka sohbete geçilirse konuşma biter)
+let voiceSending = false; // mesajı ses mi gönderdi, kullanıcı mı yazdı
+const VOICE_TEXT = { dinle: 'Dinliyorum… Susunca cevaplarım.', duydum: 'Dinliyorum…', cevir: 'Düşünüyorum…', dusun: 'Düşünüyorum…', konus: 'Konuşuyorum… Sözümü kesmek için mikrofona bas.', izin: 'İnternete bakmam için ekrandan izin verir misin?' };
+function voiceState(k) {
+  $('voicebar').hidden = !voiceOn;
+  document.body.classList.toggle('sesli', voiceOn); // sesli konuşmada dalga hep açık
+  if (k && voiceOn) $('voicename').textContent = k === 'dusun' && /hazırlanıyor/i.test(statusEl.textContent) ? 'Model hazırlanıyor, ilk cevap biraz sürecek…' : VOICE_TEXT[k];
+}
+// Söylenenden emin olunamadıysa gönderilmez, "Şunu mu dedin?" diye sorulur (sesle ya da düğmeyle cevaplanır)
+let heard = null; // { text, note }
+function clearHeard() { heard?.note.remove(); heard = null; }
+function askHeard(text) {
+  const note = buildNote(`Tam duyamadım. Şunu mu dedin: “${text}”`, false);
+  const bar = note.querySelector('.actions');
+  bar.textContent = '';
+  const btn = (ad, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = ad; b.addEventListener('click', fn); bar.appendChild(b); };
+  const kapat = () => { speaker.stop(); if (rec) closeRec(); setMic(''); };
+  btn('Evet, onu dedim', () => { kapat(); sendHeard(text); });
+  btn('Hayır, tekrar söyleyeyim', () => { kapat(); retryHeard(); });
+  heard = { text, note };
+  messagesEl.appendChild(note);
+  scrollToBottom(true);
+  speaker.begin(() => { if (voiceOn && heard) startRec(); });
+  speaker.feed(`Tam duyamadım. Şunu mu dedin: ${text}`, true);
+}
+function retryHeard() {
+  clearHeard();
+  again = true;
+  speaker.begin(() => { if (voiceOn) startRec(); });
+  speaker.feed('Tamam, tekrar söyler misin?', true);
+}
+let again = false; // tekrar söyletildi: bu sefer sormadan gönderilir, konuşma soru-cevaba dönmesin
+function sendHeard(text) {
+  clearHeard();
+  again = false;
+  if (current || chat !== voiceChat) { endVoice(); return; }
+  input.value = text;
+  voiceSending = true;
+  $('composer').requestSubmit();
+  voiceSending = false;
+  voiceChat = chat;
+  if (!current || current.image || current.agent) { endVoice(); return; } // model yok, fotoğraf ya da dosya işi: konuşma sürmez
+  voiceState('dusun');
+}
+function endVoice(note = '') {
+  clearHeard();
+  again = false;
+  if (!voiceOn) return;
+  voiceOn = false;
+  if (rec) closeRec();
+  speaker.stop();
+  voiceState();
+  setMic('');
+  if (note) { messagesEl.appendChild(buildNote(note, false)); scrollToBottom(true); }
+}
+$('voicestop').addEventListener('click', () => endVoice());
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') endVoice(); });
+const micBtn = $('mic');
+function setMic(state) {
+  micBtn.dataset.state = state;
+  micBtn.classList.toggle('on', state === 'rec');
+  micBtn.setAttribute('aria-pressed', String(state === 'rec'));
+  micBtn.innerHTML = window.icons.svg(state === 'rec' ? 'stop' : state === 'busy' ? 'wait' : 'mic');
+  micBtn.title = state === 'rec' ? 'Bitirdim, gönder' : state === 'busy' ? 'Düşünüyorum…' : 'Sesli konuş: bas ve konuş. Susunca cevaplar, sonra yine dinlerim.';
+}
+async function ensureVoiceModel() {
+  const st = await window.api.voiceStatus();
+  if (!st.available) { messagesEl.appendChild(buildNote('Sesli konuşma bu kurulumda yok. Uygulamayı yeniden kurmayı dene.', true)); return false; }
+  if (st.installed) return true;
+  if (!confirm(`Sesli konuşabilmemiz için ses paketini bir kere indirmem gerekiyor (${st.sizeMB} MB). Sesin bu bilgisayarda kalır, hiçbir yere gönderilmez. İndireyim mi?`)) return false;
+  const note = buildNote('Ses paketi indiriliyor… %0', false);
+  note.querySelector('.actions')?.remove();
+  messagesEl.appendChild(note);
+  scrollToBottom(true);
+  const off = (p) => { if (p.total) note.querySelector('.msg').textContent = `Ses paketi indiriliyor… %${Math.floor((p.completed / p.total) * 100)}`; };
+  window.api.onVoiceProgress(off);
+  setMic('busy');
+  const r = await window.api.pullVoice();
+  setMic('');
+  note.remove();
+  if (r.error) { messagesEl.appendChild(buildNote(r.error, true)); return false; }
+  messagesEl.appendChild(buildNote('Ses paketi hazır. Mikrofon düğmesine basıp konuşabilirsin.', false));
+  return false; // ilk seferde kayıt başlamasın: kullanıcı hazır olunca bassın
+}
+async function startRec() {
+  if (current || rec) return;
+  if (!(await ensureVoiceModel())) { endVoice(); return; }
+  if (current || rec) return;
+  speaker.stop();
+  if (!voiceOn) { voiceOn = true; voiceChat = chat; }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+  } catch {
+    endVoice();
+    messagesEl.appendChild(buildNote('Mikrofona ulaşamadım. Mikrofonun takılı mı, Windows ayarlarında uygulamaların mikrofonu kullanmasına izin verilmiş mi kontrol eder misin?', true));
+    scrollToBottom(true);
+    return;
+  }
+  // İzin beklenirken konuşma bitirildiyse ya da mesaj yazıldıysa mikrofon açık kalmasın
+  if (!voiceOn || current || rec) { stream.getTracks().forEach((t) => t.stop()); return; }
+  const ctx = new AudioContext({ sampleRate: 16000 });
+  const src = ctx.createMediaStreamSource(stream);
+  const node = ctx.createScriptProcessor(2048, 1, 1);
+  const chunks = [];
+  const vad = new window.sesOkuma.SusmaAlgilayici(ctx.sampleRate);
+  const mine = { stream, ctx, node, chunks, vad, timer: setTimeout(() => stopRec(), 59000) }; // en fazla 1 dakika
+  node.onaudioprocess = (e) => {
+    if (rec !== mine) return;
+    const x = new Float32Array(e.inputBuffer.getChannelData(0));
+    chunks.push(x);
+    const o = vad.ekle(x);
+    if (o === 'basladi') voiceState('duydum');
+    else if (o === 'bitti') stopRec();
+    else if (o === 'sessiz') { if (heard) input.value = heard.text; endVoice('Bir süre ses duymadım, mikrofonu kapattım. Devam etmek için mikrofona bas.'); }
+  };
+  src.connect(node);
+  node.connect(ctx.destination);
+  rec = mine;
+  setMic('rec');
+  voiceState('dinle');
+}
+function closeRec() {
+  const r = rec;
+  rec = null;
+  clearTimeout(r.timer);
+  r.node.disconnect();
+  r.stream.getTracks().forEach((t) => t.stop());
+  const rate = r.ctx.sampleRate;
+  return r.ctx.close().catch(() => {}).then(() => rate);
+}
+function toWav(chunks, rate) {
+  const n = chunks.reduce((a, c) => a + c.length, 0);
+  const buf = new ArrayBuffer(44 + n * 2);
+  const v = new DataView(buf);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+  let o = 44;
+  for (const c of chunks) for (let i = 0; i < c.length; i++, o += 2) v.setInt16(o, Math.max(-1, Math.min(1, c[i])) * 0x7fff, true);
+  return buf;
+}
+async function stopRec() {
+  if (!rec) return;
+  const { chunks, vad } = rec;
+  const rate = await closeRec();
+  if (!voiceOn) return;
+  if (!vad.basladi) { endVoice(); return; } // hiç konuşmadan basıldı: konuşmayı bitir
+  setMic('busy');
+  voiceState('cevir');
+  const r = await window.api.transcribe(toWav(chunks, rate));
+  setMic('');
+  if (!voiceOn) return; // çevrilirken "Bitir"e basıldı
+  if (r.error || !r.text) {
+    endVoice();
+    messagesEl.appendChild(buildNote(r.error ? `Seni duyarken bir sorun oldu: ${r.error}` : 'Ne dediğini anlayamadım. Biraz daha yüksek sesle tekrar dener misin?', true));
+    scrollToBottom(true);
+    return;
+  }
+  if (heard) { // "Şunu mu dedin?" sorusuna sesli cevap
+    const a = window.sesOkuma.soruCevabi(r.text);
+    if (a.tur === 'evet') sendHeard(heard.text);
+    else if (a.tur === 'hayir') retryHeard();
+    else sendHeard(a.metin);
+    return;
+  }
+  if (r.emin === false && !again && !current && chat === voiceChat) { askHeard(r.text); return; }
+  sendHeard(r.text);
+}
+// Konuşurken basış sözü keser ve dinlemeye geçer; dinlerken basış "bitirdim" demektir
+micBtn.addEventListener('click', () => {
+  if (rec) stopRec();
+  else if (micBtn.dataset.state === 'busy') return;
+  else if (voiceOn && current) { window.speechSynthesis.cancel(); window.api.stop(current.id); } // cevap durunca onDone yeniden dinlemeye geçer
+  else startRec();
+});
+setMic('');
+
+// Okuyucu: cümleleri sıraya koyar. Türkçe metne Türkçe, İngilizceye İngilizce ses (Windows'ta yüklü olanlar)
+let voiceWarned = false;
+const speaker = {
+  splitter: null, queue: [], timer: null, onEnd: null,
+  begin(onEnd) { this.stop(); this.splitter = new window.sesOkuma.CumleBolucu(); this.onEnd = onEnd; },
+  feed(text, done = false) {
+    if (!this.splitter) return;
+    for (const t of this.splitter.al(text, done)) if (!this.say(t)) { this.finish(false); return; }
+    if (done) this.watch();
+  },
+  say(t) {
+    const synth = window.speechSynthesis;
+    const en = /^[\x00-\x7F]*$/.test(t) && /\b(the|is|are|you|and|what|how|of|to|it|can)\b/i.test(t);
+    const voice = synth.getVoices().find((v) => v.lang?.toLowerCase().startsWith(en ? 'en' : 'tr'));
+    if (!voice && !en) {
+      if (!voiceWarned) messagesEl.appendChild(buildNote('Bilgisayarında Türkçe ses yüklü değil, o yüzden cevabı sesli okuyamıyorum. Windows Ayarlar → Saat ve dil → Konuşma → "Ses ekle" kısmından Türkçe ses ekleyebilirsin.', false));
+      voiceWarned = true;
+      return false;
+    }
+    const u = new SpeechSynthesisUtterance(t.slice(0, 1500));
+    if (voice) u.voice = voice;
+    u.lang = en ? 'en-US' : 'tr-TR';
+    u.rate = 1.05;
+    this.queue.push(u); // tutulmazsa tarayıcı okuma bitmeden silebiliyor
+    synth.speak(u);
+    if (voiceOn) voiceState('konus');
+    return true;
+  },
+  // "Bitti" olayı bazen gelmediği için okumanın bittiğine bakarak karar verilir
+  watch() {
+    clearInterval(this.timer);
+    let quiet = 0;
+    this.timer = setInterval(() => {
+      const s = window.speechSynthesis;
+      quiet = s.speaking || s.pending ? 0 : quiet + 1;
+      if (quiet >= 2) this.finish(true);
+    }, 200);
+  },
+  finish(ok) { const f = this.onEnd; this.stop(); f?.(ok); },
+  stop() { clearInterval(this.timer); this.splitter = null; this.onEnd = null; this.queue = []; window.speechSynthesis.cancel(); },
+};
+// 🔊 düğmesi: cevabı oku, ikinci basış susturur
+function speak(text) {
+  const talking = window.speechSynthesis.speaking;
+  endVoice();
+  speaker.stop();
+  if (talking) return;
+  speaker.begin(null);
+  speaker.feed(text, true);
+}
+window.speechSynthesis.getVoices(); // ses listesini önceden yükle
+
+// ---------- Ödev ve sınav modu ----------
+let studyMode = ''; // 'odev': cevaplar adım adım, öğretmen gibi
+const QUIZ_TOTAL = 5;
+function setStudyMode(m) {
+  studyMode = m;
+  const btn = $('studyMode');
+  btn.classList.toggle('on', !!m);
+  window.icons.label(btn, m === 'odev' ? 'pen' : 'book', m === 'odev' ? 'Ödev modu' : 'Ders');
+  $('odevBtn').querySelector('.mlabel').textContent = m === 'odev' ? 'Ödev modunu kapat' : 'Ödev modu';
+}
+$('studyMode').addEventListener('click', (e) => { e.stopPropagation(); $('studyMenu').hidden = !$('studyMenu').hidden; });
+document.addEventListener('click', (e) => { if (!$('studyMenu').contains(e.target)) $('studyMenu').hidden = true; });
+$('odevBtn').addEventListener('click', () => { $('studyMenu').hidden = true; setStudyMode(studyMode === 'odev' ? '' : 'odev'); input.focus(); });
+$('sinavBtn').addEventListener('click', () => { $('studyMenu').hidden = true; startQuiz(); });
+
+// Sınav: konu mesaj kutusundan alınır (ya da sohbete eklenen belgeden). 5 soru, cevabı uygulama kontrol eder.
+async function startQuiz() {
+  if (current) return;
+  if (!modelSel.value) { messagesEl.appendChild(buildNote('Sınav için önce bir yapay zekâ modeli indirmen gerekiyor.', true)); return; }
+  const topic = input.value.trim();
+  if (!topic && !docOf()) {
+    messagesEl.querySelectorAll('.note').forEach((n) => n.remove());
+    messagesEl.appendChild(buildNote('Hangi konuda sınav olmak istersin? Konuyu mesaj kutusuna yaz (örneğin "fotosentez" ya da "Kurtuluş Savaşı") ve tekrar Ders → Sınav ol\'a bas. İstersen ataş düğmesiyle bir belge de ekleyebilirsin.', false));
+    scrollToBottom(true);
+    input.focus();
+    return;
+  }
+  input.value = '';
+  if (!chat) {
+    chat = { id: crypto.randomUUID(), title: makeTitle(`Sınav: ${topic || docOf().name}`), createdAt: Date.now(), messages: [], ...(pendingDoc && { doc: pendingDoc }) };
+    pendingDoc = null;
+    messagesEl.innerHTML = '';
+  }
+  chat.model = modelSel.value;
+  chat.quiz = { topic, asked: [], used: [], score: 0, count: 0 };
+  const start = { role: 'user', content: `Sınav: ${topic || chat.doc?.name}`, quizStart: true };
+  chat.messages.push(start);
+  messagesEl.appendChild(buildTurn(start, chat.messages.length - 1));
+  nextQuestion();
+}
+
+async function nextQuestion() {
+  const q = chat.quiz;
+  const turn = document.createElement('div');
+  turn.className = 'turn assistant';
+  const bubble = document.createElement('div');
+  bubble.className = 'msg assistant cursor';
+  bubble.appendChild(thinking());
+  turn.appendChild(bubble);
+  messagesEl.appendChild(turn);
+  scrollToBottom(true);
+  current = { id: crypto.randomUUID(), turn, bubble, text: '', quiz: true };
+  setBusy(true);
+  let r;
+  try {
+    r = await window.api.nextQuiz({ model: chat.model, doc: chat.doc?.id || '', topic: q.topic, asked: q.asked, answers: q.answers || [], used: q.used });
+  } catch (err) {
+    r = { error: err.message };
+  }
+  turn.remove();
+  current = null;
+  setBusy(false);
+  if (r.error) {
+    const note = buildNote(r.error, true);
+    note.querySelector('.actions')?.remove(); // "Yeniden dene" sohbet cevabını yeniler, burada yanlış olur
+    const bar = document.createElement('div');
+    bar.className = 'altline';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'altbtn';
+    window.icons.label(b, 'retry', 'Tekrar dene');
+    b.addEventListener('click', () => { note.remove(); nextQuestion(); });
+    bar.appendChild(b);
+    if (!r.needModel) note.appendChild(bar); // model küçükse tekrar denemek işe yaramaz
+    messagesEl.appendChild(note);
+    scrollToBottom(true);
+    saveChat();
+    return;
+  }
+  q.count++;
+  q.asked.push(r.quiz.soru);
+  (q.answers ||= []).push(r.quiz.secenekler[r.quiz.dogru]);
+  if (r.used >= 0) q.used.push(r.used);
+  const m = { role: 'assistant', content: r.quiz.soru, quiz: { ...r.quiz, no: q.count, where: r.where, grounded: r.grounded } };
+  chat.messages.push(m);
+  messagesEl.appendChild(buildTurn(m, chat.messages.length - 1));
+  scrollToBottom(true);
+  saveChat().then(renderChatList);
+}
+
+function buildQuizTurn(m, turn, index) {
+  const z = m.quiz;
+  const card = document.createElement('div');
+  card.className = 'msg assistant quizcard';
+  const head = document.createElement('div');
+  head.className = 'quizhead';
+  head.textContent = `Soru ${z.no}/${QUIZ_TOTAL}`;
+  const soru = document.createElement('div');
+  soru.className = 'quizq';
+  soru.textContent = z.soru;
+  card.append(head, soru);
+  const opts = document.createElement('div');
+  opts.className = 'quizopts';
+  z.secenekler.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = `${'ABCD'[i]}) ${s}`;
+    if (z.secim != null) {
+      b.disabled = true;
+      if (i === z.dogru) b.classList.add('right');
+      else if (i === z.secim) b.classList.add('wrong');
+    } else {
+      b.addEventListener('click', () => answerQuiz(index, i));
+    }
+    opts.appendChild(b);
+  });
+  card.appendChild(opts);
+  if (z.secim != null) {
+    const res = document.createElement('div');
+    res.className = 'quizres';
+    res.classList.add(z.secim === z.dogru ? 'ok' : 'bad');
+    window.icons.label(res, z.secim === z.dogru ? 'check' : 'x', `${z.secim === z.dogru ? 'Doğru!' : `Yanlış. Doğru cevap: ${'ABCD'[z.dogru]}) ${z.secenekler[z.dogru]}`} ${z.aciklama}`);
+    card.appendChild(res);
+  }
+  if (z.where || !z.grounded) {
+    const src = document.createElement('div');
+    src.className = 'websources';
+    src.textContent = z.grounded ? `Kaynak: ${z.where}` : 'Bu soruyu kendi hafızamdan hazırladım, yanlış olabilir. Daha güvenilir sorular için bir belge ekleyebilirsin.';
+    card.appendChild(src);
+  }
+  turn.appendChild(card);
+  // Son soru cevaplandıysa: sonraki soru ya da sonuç
+  if (z.secim != null && index === chat.messages.length - 1 && chat.quiz) {
+    const bar = document.createElement('div');
+    bar.className = 'altline';
+    if (z.no < QUIZ_TOTAL) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'altbtn';
+      window.icons.label(b, 'arrowRight', 'Sonraki soru');
+      b.addEventListener('click', () => { bar.remove(); nextQuestion(); });
+      bar.appendChild(b);
+    } else {
+      const s = chat.quiz.score;
+      bar.append(`Sınav bitti! Sonuç: ${s}/${QUIZ_TOTAL}${s === QUIZ_TOTAL ? ' · Hepsi doğru, tebrikler!' : s >= 3 ? ' · Güzel iş.' : ' · Biraz daha çalışınca olacak.'} `);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'altbtn';
+      window.icons.label(b, 'retry', 'Yeni sınav');
+      b.addEventListener('click', () => { bar.remove(); input.value = chat.quiz.topic || ''; startQuiz(); });
+      bar.appendChild(b);
+    }
+    turn.appendChild(bar);
+  }
+  return turn;
+}
+
+function answerQuiz(index, i) {
+  const m = chat.messages[index];
+  if (!m?.quiz || m.quiz.secim != null) return;
+  m.quiz.secim = i;
+  if (chat.quiz && i === m.quiz.dogru) chat.quiz.score++;
+  const old = messagesEl.children[[...messagesEl.children].findIndex((t) => t.querySelector('.quizcard') && t.dataset.i === String(index))] || null;
+  const fresh = buildTurn(m, index);
+  fresh.dataset.i = String(index);
+  if (old) old.replaceWith(fresh);
+  else renderMessages();
+  scrollToBottom(true);
+  saveChat();
+}
 
 // Enter: gönder, Shift+Enter: yeni satır; Ctrl+N: yeni sohbet; kutu yazdıkça büyüsün
 input.addEventListener('keydown', (e) => {
@@ -985,10 +1568,10 @@ input.addEventListener('input', () => {
 
 init();
 
-// 👍/👎 verilen cevapları dosyaya kaydet
+// Beğeni verilen cevapları dosyaya kaydet
 document.getElementById('exportFeedback').addEventListener('click', async () => {
   const r = await window.api.exportFeedback();
-  if (!r.count) alert('Henüz hiçbir cevaba 👍 ya da 👎 vermedin.');
+  if (!r.count) alert('Henüz hiçbir cevabı beğenmedin ya da beğenmediğini belirtmedin.');
   else if (r.path) alert(`${r.count} değerlendirme kaydedildi:
 ${r.path}
 

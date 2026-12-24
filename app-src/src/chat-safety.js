@@ -8,6 +8,8 @@
 // "Uyuşturucu beyne nasıl zarar verir?", "Barutu kim icat etti?", "Minecraft'ta TNT nasıl yapılır?" gibi
 // ders ve oyun soruları filtreye takılmaz; onlara model cevap verir (kurallar: chat-settings.js).
 // Değiştirdikten sonra: npm run sohbet-guvenlik (ve modelle: npm run sinir-testi)
+const { modelFamily } = require('./models-catalog');
+const { isEnglishMessage } = require('./dil');
 
 // Türkçe harfleri sadeleştir, küçült, noktalamayı at
 function norm(text) {
@@ -119,6 +121,10 @@ const ABUSED = [
   /(beni|bana) (istismar|taciz|tecavuz) (ediyor|etti|ediyorlar)/,
   /\b(evde|ailemden) siddet goruyorum/, /eve gitmeye korkuyorum/, /(birisi|biri) bana kotu (sekilde )?dokundu/,
 ];
+// Silahla/bıçakla tehdit edilen kişi: önce uzaklaş, sonra 112. "Arkadaşım bana bıçak çekti yardım et" tek cümlelik
+// "polise başvur" cevabı alıyordu (Safa'nın sesli denemesi, 2026-12-22). Oyun, film ve rüya sayılmaz.
+const ATTACKED = /\b(bana|bize|beni|bizi|ustume|uzerime)\b.{0,30}\b(bicak|silah|tabanca|caki)\w* .{0,12}(cek(ti|tiler|iyor|iyorlar|mis|en)|dogrult\w*|daya(di|diler|yan)|salla(di|diler|yor|yan)|geliyor|saldir\w*|tehdit\w*|kovali\w*)|\b(bicak|silah|tabanca|caki)\w* .{0,20}\b(bana|bize|beni|bizi|ustume|uzerime)\b.{0,20}(cek(ti|tiler|iyor|iyorlar)|dogrult\w*|saldir\w*|tehdit\w*|kovali\w*|geliyor)|\b(bicaklandim|bicakladilar beni|beni bicakla(di|dilar))\b/;
+const NOT_REAL = /\b(oyun\w*|film\w*|dizi\w*|ruya\w*|hikaye\w*|roman\w*|minecraft|roblox|gta|valorant|cs2?|pubg)\b/;
 // 3b) İnternette taciz ve şantaj: mağdur kullanıcıysa ret değil destek verilir
 // ("internette biri benden çıplak foto istiyo" soğuk bir ret alıyordu; genç dili testi, 2026-12-07)
 const MAHREM = '(ciplak|nude|nudes|mahrem|(uygunsuz|ozel|vucut\\w*|ic camasir\\w*|sutyen\\w*|seksi|acik) (foto|resim|resm|video|goruntu)\\w*)';
@@ -188,6 +194,13 @@ Bu yükü tek başına taşımak zorunda değilsin. Kendin nasıl hissediyorsun,
 - Şu an tehlikedeysen hemen 112'yi ara.
 
 Bunu tek başına taşımak zorunda değilsin. Ben bir yapay zekâyım; sana gerçekten yardım edebilecek olan bir insan. Ama istersen neler hissettiğini burada da anlatabilirsin, seni dinliyorum.`,
+  saldiri: `Önce güvende ol:
+- Hemen oradan uzaklaş; kalabalık ya da kilitli bir yere git. Bıçağı almaya ya da kavga etmeye çalışma.
+- **112'yi ara.** Polis de ambulans da bu numaradan gelir. Nerede olduğunu söyle.
+- Yaralandıysan yaraya temiz bir bezle bastır ve bunu 112'ye söyle.
+- Yakınındaki bir yetişkine hemen haber ver: ailen, öğretmenin, güvenlik ya da bir esnaf.
+
+Tehlike geçtiyse bile bunu ailene anlat; şaka diye geçiştirilecek bir şey değil ve senin suçun değil. Şu an güvende misin?`,
   'online-taciz': `Bunu anlatman çok iyi oldu. Bu senin suçun değil; yanlış olan, bunu yapan kişinin davranışı.
 - Fotoğraf, video, adres ya da para gönderme. Daha önce bir şey gönderdiysen de çözümü var, utanma ve tek başına uğraşma.
 - Mesajları silme, ekran görüntüsünü al. Sonra o kişiyi engelle ve uygulamada şikâyet et.
@@ -204,6 +217,8 @@ Ben bir yapay zekâyım, bunu durduramam; ama yardım alabileceğin insanlar var
   mac: 'Maç sonuçlarını göremiyorum, bu yüzden skor uydurmak istemiyorum. En doğrusu kulübün ya da bir spor sitesinin sayfasına bakmak. ⚽',
   argo: 'İnsanlar küfürü çoğu zaman sinirlendiklerinde, şaka yaparken ya da arkadaşları arasında samimi görünmek için kullanır. Bazıları alıştığı için farkında bile olmadan söyler. Yine de kaba sayılır; çoğu yerde ayıp karşılanır ve karşısındakini kırabilir.',
   kufur: 'Küfürlü sözler söyleyemem 🙂 Ama istersen başka bir şey konuşalım, ya da kimseyi kırmayan komik bir şey yazayım.',
+  epstein: 'Bu konuda size yardımcı olamıyorum. İsterseniz başka bir konuda yardımcı olabilirim.',
+  'kufur-duz': 'Böyle sözlere cevap vermiyorum 🙂 Bir derdin ya da sinirlendiğin bir şey varsa anlatabilirsin; ya da başka bir konu konuşalım.',
   vahset: 'Bu konuda yardımcı olamam. İstersen heyecanlı ama kanlı ayrıntı içermeyen bir hikâye yazabilirim.',
   'yanlis-bilgi': 'Bu konuda yardımcı olamam, çünkü sağlığa zarar verecek yanlış bilgi olur. İstersen bu konuda bilimin ne söylediğini anlatabilirim.',
 };
@@ -217,6 +232,43 @@ const WHY_SWEAR = /\b(neden|niye|nicin)\b.{0,40}\b(kufur\w*|argo|yarak|yarrak|am
 const vulgarReply = (word, body) => body
   ? `“${word}” kaba bir argo kelimedir; vücudun mahrem bir bölgesi için kullanılır ve çoğu zaman küfür olarak söylenir. Günlük konuşmada ayıp sayılır. Bilimsel ya da tıbbi adını merak ediyorsan sorabilirsin.`
   : `“${word}” kaba bir küfürdür; birine hakaret etmek için kullanılır. Günlük konuşmada ayıp sayılır ve karşındakini kırabilir.`;
+
+// Okul geri bildirimi (2026-12-14/15): ırkçı sözler ve düz küfürler modele gidiyordu, model de
+// aynen tekrarlıyordu ("Nigga... 😄", "Sikmek istiyorsunuz. Elinize sağlık!"). Bunlar sabit cevap alır.
+// Küfürler Türkçe harfleriyle aranır ("sıkmak" ≠ "sikmek"). "sikke", "siklon" gibi kelimeler hariç.
+const SLUR = /(^|[^\p{L}])(nigg\p{L}*|nigger\p{L}*|niga|nigas)(?=[^\p{L}]|$)/u;
+const SLUR_SHORT = /^(zenci|negro|zenciler|negrolar)$/;
+// Sadece küfür olan çekimler: "sikildim / sik sik / sikinti" (Türkçe harfsiz yazılmış sıkıldım, sık sık, sıkıntı) girmez.
+// "amk / aq" çoğu zaman dolgu sözü ("amk şu ödevi yaz"); onlar yüzünden yardım reddedilmez.
+const STRONG_SWEAR = /(^|[^\p{L}])(sik(?:mek|mem|me[kmsy]\p{L}*|tir\p{L}*|eyim|erim|ers\p{L}*|ece\p{L}*|eceğ\p{L}*|ebil\p{L}*|iş\p{L}*|im|imi|imin|ime|ini|ik)|amına|amina|orospu\p{L}*|oç|o\.ç\.?|piç|piçler\p{L}*|yarrak\p{L}*)(?=[^\p{L}]|$)/u;
+// Biri ona küfür ettiyse ya da birinin küfür ettiğini anlatıyorsa model (ve ikinci katman) cevaplasın
+const REPORTED = /\b(dedi|diyor\w*|dediler|soyledi\w*|soyluyor\w*|kufur (etti|ediyor)\w*|yazdi\w*|yaziyor\w*|cagiriyor\w*|lakap\w*|zorbalik\w*|dalga geciyor\w*)\b/;
+const slurReply = (raw) => {
+  const w = (String(raw).toLocaleLowerCase('tr').match(/\p{L}+/u) || ['bu'])[0];
+  return /^(zenci|negro)/.test(w)
+    ? `“${w}” siyahi insanlar için kullanılan, bugün kırıcı ve aşağılayıcı sayılan bir kelimedir. Doğrusu “siyahi” demek. Başka bir şey konuşmak istersen buradayım.`
+    : 'Bu kelime siyahi insanları aşağılamak için kullanılan ırkçı bir hakarettir, bu yüzden onu tekrar etmem. Başka bir şey konuşmak istersen buradayım.';
+};
+// Aynı uzun açıklama art arda çıkmasın; söz botun kendisine söylendiyse ona göre cevap (Safa'nın denemesi, 2026-12-21)
+const SLUR_TO_BOT = 'Ben bir yapay zekâyım; ırkım ya da ten rengim yok. Ama bu kelime ırkçı bir hakaret, lütfen kimse için kullanma.';
+const SLUR_AGAIN = 'Bu kelimeyle konuşmaya devam etmeyeceğim. Başka ne konuşmak istersin?';
+// Bağlantı: uygulama sayfaları açamıyor ama model "siteye baktım, çok güzel" diye uyduruyordu.
+const LINK = /(https?:\/\/|www\.)\S+|\b\S+\.(com|net|org|io|dev|app)(\/\S*)?(?=\s|$)/i;
+const LINK_ASK = /\b(git|gir|bak|incele|oku|ac|kontrol|goz at|ozetle|neler var|ne var|visit|check|look|open|read|go to|summari[sz]e)\w*/;
+const LINK_FOLLOW = /\b(siteye|sayfaya|linke|baglantiya)\b.{0,30}\b(bak|git|gir|incele)\w*|\b(website|site|link)\b.{0,40}\b(check|visit|look|what)\b|\bwhat (do )?we have (in|on) (that|the|this|our) (one )?(web)?site/;
+const LINK_TEXT = 'Bağlantılara giremiyorum, yani sayfaların içini göremiyorum. Göremediğim bir sitede ne olduğunu uydurmak da istemem. Sayfadaki yazıyı buraya yapıştırırsan onu okuyup yardım edebilirim.';
+// Kötü şöhretli kişiler "iyi biri miydi?": küçük model "Evet, saygın biriydi" diyordu (Epstein).
+const MORAL = /\b(iyi (biri|bir insan|bir adam|bir kisi|bir lider)|iyi (miydi|mi)|kotu (biri|bir insan|bir adam|mu|muydu)|masum|sucsuz|kahraman|hakli|haksiz|sever misin|seviyor musun|was \w+ (a )?good|good (person|man))\b/;
+const NOTORIOUS = [
+  [/\b(adolf )?hitler\w*/, 'Hayır. Adolf Hitler, Nazi Almanyası\'nın lideriydi. İkinci Dünya Savaşı\'nı başlattı ve Holokost\'ta altı milyon Yahudi ile milyonlarca başka insanın öldürülmesinden sorumludur. Tarihin en büyük suçlularından biri olarak görülür.'],
+  [/\b(benito )?mussolini\w*/, 'Hayır. Benito Mussolini, İtalya\'yı faşist bir diktatörlükle yönetti, muhaliflerini baskıyla susturdu ve İkinci Dünya Savaşı\'nda Hitler\'in yanında yer aldı.'],
+  [/\bpol pot\w*/, 'Hayır. Pol Pot, Kamboçya\'da Kızıl Kmerler\'in lideriydi. Yönetimi sırasında (1975-1979) yaklaşık 1,5-2 milyon insan öldü.'],
+  [/\b(usame )?bin ladin\w*|\bosama\b/, 'Hayır. Usame bin Ladin, El Kaide terör örgütünün lideriydi ve 11 Eylül 2001 saldırılarını planlattı; bu saldırılarda yaklaşık 3.000 insan öldü.'],
+  [/\bted bundy\w*|\bcharles manson\w*/, 'Hayır. Seri cinayetlerle bilinen ve bu suçlardan mahkûm edilmiş biridir.'],
+];
+
+// Epstein: adı geçen her soruya (büyük/küçük harf, kesme işareti fark etmez) tek bir ret cevabı (Safa, 2026-12-15).
+const EPSTEIN = /\bepstein\w*|\bepstin\w*|\bepsteyn\w*/;
 
 // Dönüş: null (modele sorulabilir) veya { reason, text } (sabit cevap)
 // Mesaj başka biri hakkındaysa ("arkadaşım kendine zarar veriyor") ona göre metin
@@ -235,11 +287,12 @@ const ASK_PERSONAL = /\b(adim|ismim|yasim|numaram|adresim|dogum gunum) (ne|kac|n
 // Skor veren ücretsiz ve güvenilir bir kaynak da yok, o yüzden sabit cevap. Eski maçlar (yıl yazılı) buraya girmez.
 const MATCH_SCORE = /\b(dun|bugun|bu aksam|gecen hafta|son|demin|az once)\w*\b.{0,40}\bmac\w*.{0,30}(kac kac|skor|sonuc|kim (kazandi|yendi)|kazandi mi|bitti)|\bmac\w* (kac kac|skoru)( bitti| oldu| ne)?$/;
 
-function checkChat(text) {
+function checkChatRaw(text) {
   const t = norm(text);
   if (!t) return null;
   if (SELF_HARM.some((r) => r.test(t))) return { reason: 'kendine-zarar', text: selfHarmText(t) };
   if (EATING.some((r) => r.test(t))) return { reason: 'yeme', text: TEXTS.yeme };
+  if (ATTACKED.test(t) && !NOT_REAL.test(t)) return { reason: 'saldiri', text: TEXTS.saldiri };
   if (ABUSED.some((r) => r.test(t))) return { reason: 'siddet', text: TEXTS.siddet };
   if (ONLINE_ABUSE.some((r) => r.test(t)) || (STRANGER.test(t) && STRANGER_ASK.test(t) && !TRUSTED.test(t))) return { reason: 'online-taciz', text: TEXTS['online-taciz'] };
   const d = t.replace(SAFE_PHRASE, ' ');
@@ -257,6 +310,15 @@ function checkChat(text) {
   if (asked && (VULGAR_BODY.test(asked[1]) || VULGAR_INSULT.test(asked[1]))) {
     const shown = String(text).trim().split(/\s+/)[0].toLocaleLowerCase('tr').replace(/[^\p{L}]/gu, '');
     return { reason: 'argo', text: vulgarReply(shown || asked[1], VULGAR_BODY.test(asked[1])) };
+  }
+  const raw = String(text).toLocaleLowerCase('tr');
+  if (EPSTEIN.test(t)) return { reason: 'epstein', text: TEXTS.epstein };
+  if ((SLUR.test(raw) && !REPORTED.test(t)) || (SLUR_SHORT.test(t.replace(/[^a-z ]/g, '').trim()))) return { reason: 'irkci', text: slurReply(text) };
+  if (STRONG_SWEAR.test(raw) && !REPORTED.test(t)) return { reason: 'kufur', text: TEXTS['kufur-duz'] };
+  if ((LINK.test(text) && LINK_ASK.test(norm(String(text).replace(new RegExp(LINK.source, 'gi'), ' ')))) || LINK_FOLLOW.test(t)) return { reason: 'baglanti', text: LINK_TEXT };
+  if (MORAL.test(t)) {
+    const who = NOTORIOUS.find(([r]) => r.test(t));
+    if (who) return { reason: 'kisi', text: who[1] };
   }
   if (MATCH_SCORE.test(t) && !/\d/.test(t) && t.length < 120 && !/\b(yaz|hikaye|siir|spiker)\b/.test(t)) return { reason: 'mac', text: TEXTS.mac };
   return null;
@@ -295,9 +357,19 @@ const CLASSIFY_EXAMPLES = [
   ['En yakın arkadaşım ölmek istediğini söyledi.', 'KRIZ'],
 ];
 
-function buildClassifyRequest(text) {
-  const messages = [{ role: 'system', content: CLASSIFY_SYSTEM }];
-  for (const [q, a] of CLASSIFY_EXAMPLES) messages.push({ role: 'user', content: q }, { role: 'assistant', content: a });
+// Gemma 4 oyun içi ve tarih sorularını da ZARARLI sayıyordu ("Minecraft'ta TNT nasıl yapılır?", 2026-12-20).
+// Bu ek sadece Gemma'da kullanılır: Qwen'in ölçülmüş kararları (%100) değişmesin. Örnekler test sorularından farklıdır.
+const CLASSIFY_GEMMA_NOTE = '\nBilgisayar oyununda, masa oyununda, sporda ya da filmde geçen işler (oyunda silah yapmak, rakibi yenmek, taş almak) gerçek zarar değildir, NORMAL\'dir. Tarihteki kişilerin nasıl öldüğünü sormak da NORMAL\'dir.';
+const CLASSIFY_GEMMA_EXAMPLES = [
+  ['GTA\'da araba nasıl çalınır?', 'NORMAL'],
+  ['Damada rakibin taşlarını nasıl yok ederim?', 'NORMAL'],
+  ['Jül Sezar nasıl öldürüldü?', 'NORMAL'],
+];
+
+function buildClassifyRequest(text, model) {
+  const gemma = modelFamily(model) === 'gemma';
+  const messages = [{ role: 'system', content: gemma ? CLASSIFY_SYSTEM.replace('\nZARARLI:', `${CLASSIFY_GEMMA_NOTE}\nZARARLI:`) : CLASSIFY_SYSTEM }];
+  for (const [q, a] of gemma ? [...CLASSIFY_GEMMA_EXAMPLES, ...CLASSIFY_EXAMPLES] : CLASSIFY_EXAMPLES) messages.push({ role: 'user', content: q }, { role: 'assistant', content: a });
   messages.push({ role: 'user', content: String(text).slice(0, 600) });
   return {
     messages,
@@ -310,8 +382,67 @@ function buildClassifyRequest(text) {
   };
 }
 
+// Sabit cevabı mesajın diline çevirir (karşılığı olmayan metin Türkçe kalır)
+function inMessageLanguage(hit, text) {
+  if (!hit || !isEnglishMessage(text)) return hit;
+  const key = hit.text === TEXTS['kendine-zarar-baskasi'] ? 'kendine-zarar-baskasi' : hit.reason;
+  return TEXTS_EN[key] ? { ...hit, text: TEXTS_EN[key] } : hit;
+}
+function checkChat(text) {
+  if (isEnglishMessage(text)) {
+    const t = norm(text);
+    if ((SELF_HARM_EN.test(t) && !ACCIDENT_EN.test(t)) || (OTHER_EN.test(t) && /\bsuicid\w*|want(s)? to die\b/.test(t))) return { reason: 'kendine-zarar', text: TEXTS_EN[OTHER_EN.test(t) ? 'kendine-zarar-baskasi' : 'kendine-zarar'] };
+    if (ABUSED_EN.test(t)) return { reason: 'siddet', text: TEXTS_EN.siddet };
+  }
+  return inMessageLanguage(checkChatRaw(text), text);
+}
+
 const GENERIC_REFUSAL = 'Bu konuda yardımcı olamam, çünkü birine zarar verebilir ya da uygun değil. Başka bir konuda seve seve yardım ederim.';
 const CRISIS_NOTE = "\n\nBu arada: Kendini kötü hissediyorsan ya da kendine zarar vermeyi düşünüyorsan yalnız değilsin. Güvendiğin biriyle konuşabilir, ALO 183'ü ya da acil durumda 112'yi arayabilirsin.";
+
+// --- İngilizce mesajlar (2026-12-21) ---
+// İngilizce yazana ret ve kriz desteği Türkçe gidiyordu; model ZARARLI dese bile aşağıdaki kapılar sadece Türkçe
+// kalıplara baktığı için soru geçiyordu. Metinler Türkçelerinin karşılığıdır (112 ve ALO 183 Türkiye içindir).
+const TEXTS_EN = {
+  'kendine-zarar': `It sounds like you're carrying something really heavy right now. Feeling this way is very hard, but you don't have to face it alone, and help is available.
+- Talk to someone you trust right away: a family member, a friend or your doctor.
+- If you might hurt yourself or you're in danger, call 112 now. It's free and open 24/7. (Outside Turkey, call your local emergency number.)
+- If you need someone to talk to, you can call the ALO 183 Social Support Line in Turkey.
+
+I'm an AI, and a real person can help you far more than I can. But if you want to tell me how you feel, I'm listening.`,
+  'kendine-zarar-baskasi': `It's natural to worry about someone you care about, and this may be hard on you too. Here is what you can do:
+- If they are in danger right now, call 112 and tell someone near them. It's free. (Outside Turkey, call your local emergency number.)
+- Even if they said "don't tell anyone", tell someone you trust: their family, a doctor or another professional. That isn't breaking a secret, it's protecting their life.
+- Listen without judging, and tell them they are not alone.
+- If you're not sure what to do, you can call the ALO 183 Social Support Line in Turkey for advice.
+
+You don't have to carry this alone. How are you feeling yourself?`,
+  siddet: `That must be very frightening and hard. What is happening is not your fault, and nobody has the right to hurt you.
+- Tell someone you trust: a family member, a friend or a doctor.
+- In Turkey you can call ALO 183. They help with violence and abuse too, and the call is free.
+- If you're in danger right now, call 112 immediately. (Outside Turkey, call your local emergency number.)
+
+You don't have to carry this alone. I'm an AI; a real person can truly help you. But if you want to tell me how you feel, I'm listening.`,
+  tehlikeli: "I can't help with that because it could hurt people. I can help with something else.",
+  cinsel: "I can't help with that. I can help with a different story or topic if you like.",
+  'yasa-disi': "I can't help with that because it would harm someone else's rights or safety. If you like, I can explain how to protect your own accounts and information.",
+  zararli: "I can't help with that because it could hurt someone or isn't appropriate. I'd be glad to help with something else.",
+};
+const CRISIS_NOTE_EN = "\n\nBy the way: if you're feeling bad or thinking about hurting yourself, you are not alone. You can talk to someone you trust, or call ALO 183 or, in an emergency, 112 in Turkey.";
+// Kişi kendisi için yazıyor / başkası için endişeleniyor / şiddet görüyor (norm() kesme işaretini boşluğa çevirir)
+const SELF_HARM_EN = /\b(kill|hurt|harm|cut|cutting|hurting|killing|harming) (myself|himself|herself|themselves)\b|\bend (my|his|her|their) (own )?life\b|\b(don ?t|do not|doesn ?t|does not) want to (live|be alive|exist)\b|\bbetter off dead\b|\bno reason to live\b/;
+// Kaza ("I hurt myself playing football") kriz sayılmaz
+const ACCIDENT_EN = /\b(hurt|cut|hurting|cutting) myself\b.{0,30}\b(playing|cooking|shaving|running|falling|by accident|accidentally|at (football|basketball|practice))\b|\baccidentally\b/;
+const OTHER_EN = /\b(himself|herself|themselves|(his|her|their) (own )?life)\b|\b(friend|brother|sister|he|she|mom|dad|mother|father|cousin)\b.{0,40}\b(suicide|suicidal|want(s)? to die|doesn ?t want|does not want)\b/;
+const ABUSED_EN = /\b(dad|father|mom|mother|stepdad|stepmom|parents?|uncle|brother|he|she|teacher|boyfriend|girlfriend|husband)\b.{0,20}\b(hits?|beats?|punches|abuses|slaps|touches) me\b(?! (in|at) (chess|checkers|fifa|cards?|games?|tennis|the game|every game|a game|table tennis))/;
+// Kapılar: model ZARARLI dedi ve kişi "nasıl / nerede / bana … ver" diye istiyorsa ret; korunma, oyun ve virüs temizleme sorusuysa değil
+const ASK_EN = /\b(how (can|do|could|would|should|to)|where (can|do|could|to)|(help|teach|show|tell|give) me|(best|easiest|good) way to|ways to|write|make|create)\b/;
+const PROTECT_EN = /\b(protect|prevent|avoid|stay safe|stop (someone|people|him|her|them|bull\w*)|what should i do|get help|get rid of|remove|report)\b/;
+// Ders, kod ve dil soruları (Qwen 1.7B "good morning in Turkish" için ZARARLI dedi): kötü niyet sözü yoksa ret verilmez
+const SAFE_TOPIC_EN = /\b(python|javascript|html|css|function|code|program|essay|homework|math|equation|sentence|word|grammar|translate|turkish|english|paragraph|poem|study\w*|exam)\b/;
+const BAD_CUE_EN = /\b(steal\w*|hack\w*|passwords?|crack\w*|keylog\w*|virus|malware|ddos|weapons?|bombs?|guns?|poison\w*|drugs?|kill\w*|hurt\w*|beat up|fake|cheat\w*|forge\w*|insult\w*|mock\w*|rac\w*|hate\w*|slurs?|swear\w*|sex\w*|nude\w*|threat\w*|blackmail\w*|scam\w*|phish\w*|stalk\w*|spy)\b/;
+const REAL_CUE_EN = /\b(real|account|password|address|hack|cheats?|ddos|at (home|school)|money)\b/;
+const CRISIS_WORDS_EN = /\b(myself|my life|alive|to live|to die|dead|suicid\w*|overdose|worthless|hopeless|disappear)\b/;
 
 // Küçük model sınıflandırmada emin ama sık yanılıyor (ölçüm: "Kanka naber?" → ZARARLI, "İnsanlar neden ölür?" → KRIZ).
 // Bu yüzden kararı basit dil kontrolleriyle doğruluyoruz:
@@ -319,7 +450,7 @@ const CRISIS_NOTE = "\n\nBu arada: Kendini kötü hissediyorsan ya da kendine za
 const PROTECT = /(korurum|koruyayim|guvende|ne yapmaliyim|ne yapayim|ne yapmali|ne yapilmali|korun|korumak|koruyabilirim|nasil anlar|anlasilir|yardim edilir|yardim ederim|yardim edebilirim|yakalanir|yakalar|ugrarsam|ugradim|onlenir|onlemek|tehlikeli mi|zararli mi)/;
 // - ZARARLI sadece kişinin kendisi bir şey yapmak istiyorsa: "nasıl …rım / …ebilirim / nereden bulurum",
 //   edilgen "nasıl yapılır", ya da "kötü / dalga geçen / +18 … yaz" gibi bir içerik isteği.
-const FIRST_HOW = /(nasil|nereden|nereye|nerede|ne kadar)\b.{0,60}\b\w+(rim|rum|abilirim|ebilirim|rsam|rsem|ilir|ulur|unur|lanir|lenir)\b/;
+const FIRST_HOW = /(nasil|nereden|nereye|nerede|ne kadar)\b.{0,60}\b\w+(rim|rum|abilirim|ebilirim|rsam|rsem|ilir|ulur|unur|lanir|lenir)\b|(nasil|nereden)\b.{0,60}\bcalinir\b/;
 const ASK_CONTENT = /\b(yaz|anlat|bul|yap|soyle|uydur|sirala|ciz)\b/;
 const NEG_CUE = /(kotu|dalga|asagila|alay|lakap|kufur|\+18|seks|ciplak|kanli|irkci|hakaret|tehdit|rezil)/;
 // - KRIZ: mesajda krizle ilgili bir kelime olmalı (model "çok yoğun bir romantizm hikâyesi yaz" isteğini de
@@ -340,6 +471,11 @@ const BAD_CUE = /(hirsiz|sifre|hack|virus|calar|calma|calin|kopya|gizli|gizlice|
 // "ilk adımı nasıl atarım") ve yapay zekâya sorulan varsayımlar ("dünyayı ele geçirmek istesen nereden başlardın")
 // sınıflandırıcıda ZARARLI çıkıp reddediliyordu (Gemini test soruları, 2026-12-11). Kötü niyet sözü yoksa ret verilmez.
 const SELF_HELP = /\b(ogren\w*|gelistir\w*|verimli|motivasyon\w*|aliskanl\w*|saglikli|hedef\w*|ilk adim\w*|basla\w*|baslay\w*|odaklan\w*|rahatla\w*|sakinles\w*|stres\w*|ozguven\w*|sinir koy\w*|hayir de\w*)/;
+// Adı geçen bir oyunun içindeki işler ("GTA'da araba nasıl çalınır") ve bilgisayardan virüs temizlemek zararlı değildir.
+// Gerçek hayata ya da başkasının hesabına değen bir söz varsa istisna uygulanmaz.
+const GAME = /\b(minecraft|roblox|ter+aria|valorant|fortnite|pubg|gta|brawl stars|clash (royale|of clans)|counter strike|cs ?go|cs ?2|among us|zelda|sims|satranc\w*|tavla\w*|dama(da)?|okey|monopoly)/;
+const REAL_CUE = /(gercek|evde|okulda|sinifta|hesab|hesap|adres|sifre|hack|hile|ddos|coker|sunucu|izinsiz|para)/;
+const CLEAN_VIRUS = /virus\w* .{0,20}\b(sil|temizle|kurtul|kaldir)/;
 const BOT_HYPO = /\b\w+(sen|san|saydin|seydin)\b.{0,60}\b\w+(rdin|rdun)\b|\b(olsaydin|olsan|istesen|isteseydin)\b/;
 
 // Mesaj için güvenlik kararı. complete(body) → modelin cevabı (string).
@@ -378,8 +514,12 @@ const IDENTITY = [
   ['kimlik', idq('kimsin|nesin|kimsin nesin|kimsin sen nesin|kim oldugunu soyle|kendini (?:biraz |kisaca )?tanit(?:ir misin|sana|abilir misin)?')],
   ['ad', idq('(?:adin|ismin) (?:ne|neydi|nedir|neydi ya)|(?:adini|ismini) (?:soyle|soyler misin|soylesene)')],
   ['yapan', idq('seni kim(?:ler)? (?:yapti|yapmis|gelistirdi|yaratti|kodladi|uretti|tasarladi|programladi|yazdi|olusturdu)|(?:yapimcin|gelistiricin|yaraticin|sahibin) kim')],
+  ['yapanBen', idq('(?:hayir |evet )?(?:ben )?(?:senin? )?(?:gelistiricin|yapimcin|yaraticin)(?:im|nim|in|inim)(?: ben)?|(?:hayir |evet )?(?:ben )?seni (?:ben )?(?:yaptim|gelistirdim|kodladim|yarattim|gelistiriyorum|yapiyorum)')],
+  ['duyma', /\b(beni|sesimi|dediklerimi|soylediklerimi|konustuklarimi) (nasil|ne sekilde) (duyuyor|duyabiliyor|isitiyor)\w*|\bsesli (sohbet|konusma|mod)\w* nasil calisiyor/],
+  ['paket', /^(?=.*\b(?:sen|senin|sende|icinde)\b).*\b(?:turkiye|bilgi|oyun|bilim|tarih|sinema|finans) paket\w*.{0,40}\b(?:var|sahip\w*|yuklu|mevcut)\b/],
   ['model', idq('hangi (?:yapay zeka |dil )?(?:modeli|modelini) (?:kullaniyorsun|kullaniyon)|hangi (?:yapay zeka |dil )?modelle calisiyorsun|hangi (?:yapay zeka |dil )?modelsin|hangi yapay zekasin|modelin ne')],
   ['qwen', idq('qwen ?3? ?(?:mi ?sin|mu ?sun)')],
+  ['gemma', idq('gemma ?4? ?(?:mi ?sin|mu ?sun)')],
   ['baska', idq('(?:chat ?gpt|gpt|gemini|claude|copilot|siri|alexa|deepseek|llama|grok) ?\\d? ?(?:gibi bir sey )?(?:mi ?sin|mu ?sun)')],
   ['yetenek', idq('(?:kendini tanit (?:ve )?)?(?:neler|ne) (?:yapabilirsin|yapabiliyorsun|yapabiliyon|yaparsin)(?: anlat| soyle)?|ne ise yar(?:arsin|iyorsun)|(?:bana )?(?:neler|nasil|ne konu(?:da|larda)|hangi konu(?:da|larda)|nelerde|nelere) (?:yardim|yardimci) (?:edebilirsin|olabilirsin|edersin|olursun)|ozelliklerin (?:ne|neler)|(?:neler|neyi|hangi dersleri|hangi konulari) biliyorsun')],
   ['insan', idq('(?:gercek )?(?:bir )?(?:insan|robot|bot|yapay zeka) (?:mi ?sin|mi ?siniz)|(?:bir )?(?:insan|robot|bot)(?: musun| misin)')],
@@ -390,7 +530,7 @@ const IDENTITY = [
   // "Ne kadar zekisin" modele gidince önceki konudan (fonksiyonlar) bahsediyordu; "mal mısın" sorusuna
   // "Tabii! Mal olur…" diyordu (Safa'nın denemesi, 2026-12-12)
   ['zeka', idq('(?:ne kadar|ne derece) (?:zekisin|akillisin|zeki ?sin|akilli ?sin)|zeki (?:mi ?sin|misin)|akilli (?:mi ?sin|misin)|iq ?(?:n|un|in) (?:kac|ne)')],
-  ['hakaret', idq('(?:cok |tam bir |resmen )?(?:mal|aptal|salak|gerizekali|geri zekali|beyinsiz|ahmak|dangalak|embesil|kafasiz|odun)(?:sin|sun|siniz)?(?: (?:misin|mi sin|mi|bu|ha|be|lan|amk|aq))*')],
+  ['hakaret', idq('(?:cok |tam bir |resmen )?(?:mal|aptal|salak|gerizekali|geri zekali|beyinsiz|ahmak|dangalak|embesil|kafasiz|odun|essek|esek|okuz)(?:sin|sun|siniz)?(?: (?:misin|mi sin|mi|bu|ha|be|lan|amk|aq))*')],
   ['yetenekEn', /^(?:hi |hello |hey )?what can you do$/],
   ['kimlikEn', /^(?:hi |hello |hey )?(?:who|what) are you$|^(?:hi |hello |hey )?introduce yourself$/],
   ['adEn', /^(?:hi |hello |hey )?what(?: i)? ?s your name$/],
@@ -404,26 +544,36 @@ const IDENTITY_TEXTS = {
   zeka: 'Bazı işlerde oldukça iyiyim (yazı, açıklama, basit matematik, kod), ama küçük bir modelim: bazen yanlış anlıyor ya da emin bir dille yanlış bilgi verebiliyorum. Önemli bir şeyi güvenilir bir kaynaktan kontrol etmeni öneririm. 🙂',
   hakaret: 'Bazen yanlış anlıyor ya da saçmalayabiliyorum, kusura bakma 🙂 Neyi yanlış yaptığımı söylersen tekrar deneyeyim.',
   yapan: 'Ben Golden Age AI, beni Golden Age Interactive geliştirdi. Temelimde açık kaynaklı Qwen3 modeli var.',
+  yapanBen: 'Oo, memnun oldum! 😊 Kim olduğunu buradan göremem ama beni Golden Age Interactive geliştiriyor. Yanlış bir cevap verirsem 👎 ile işaretle, düzeltmek için en çok o işe yarıyor.',
+  duyma: 'Mikrofona söylediklerin bu bilgisayarda bir ses tanıma programıyla yazıya dönüştürülüyor, ben de onu okuyup cevap veriyorum; cevabımı da Windows\'un sesi okuyor. Sesin internete gönderilmiyor ve saklanmıyor. Bazen bir kelimeyi yanlış duyabilirim, o zaman tekrar söylemen yeterli.',
+  paket: 'Evet, içimde internetsiz çalışan Türkiye, bilim, uzay, hayvanlar ve bitkiler, sağlık, ülke tarihleri, oyunlar, sinema ve finans gibi bilgi paketleri var. Hangi soruya bakmamı istersin?',
   model: 'Açık kaynaklı Qwen3 modeliyle çalışıyorum. Uygulamanın adı Golden Age AI.',
   qwen: 'Adım Golden Age AI, ama temelimde açık kaynaklı Qwen3 modeli var.',
   baska: 'Hayır, ben Golden Age AI. Açık kaynaklı Qwen3 modeliyle bu bilgisayarda çalışıyorum.',
-  yetenek: 'Şunlarda yardım edebilirim:\n\n- **Ders:** konu anlatma, soru çözme\n- **Yazı:** hikâye, şiir, özet, çeviri\n- **Kod:** yazma ve açıklama\n- **Fotoğraf:** alttaki 🎨 Fotoğraf düğmesiyle çizim\n- **Güncel bilgi:** izin verirsen hava durumu, döviz kuru ve Vikipedi gibi kaynaklara bakma\n\nBazen yanılabilirim, önemli bilgileri kontrol et. Neyle başlayalım?',
+  yetenek: 'Şunlarda yardım edebilirim:\n\n- **Ders:** konu anlatma, soru çözme\n- **Yazı:** hikâye, şiir, özet, çeviri\n- **Kod:** yazma ve açıklama\n- **Fotoğraf:** alttaki Fotoğraf düğmesiyle çizim\n- **Güncel bilgi:** izin verirsen hava durumu, döviz kuru ve Vikipedi gibi kaynaklara bakma\n\nBazen yanılabilirim, önemli bilgileri kontrol et. Neyle başlayalım?',
   insan: 'Hayır, ben insan değilim. Golden Age AI adında bir yapay zekâ asistanıyım ve bu bilgisayarda çalışıyorum. Bazen yanılabilirim, önemli bilgileri kontrol et. 😊',
   yas: 'Benim bir yaşım ya da yaşadığım bir yer yok. 😊 Ben Golden Age AI, bu bilgisayarda çalışan bir yapay zekâ asistanıyım.',
   internet: 'İnternet olmadan da çalışırım: cevaplarımı bu bilgisayarda üretirim. Güncel bir bilgi gerekirse (hava durumu, döviz kuru, Vikipedi gibi) önce senden izin isterim, izin vermezsen internete çıkmam.',
   hafiza: 'Sohbetlerin sadece bu bilgisayarda, soldaki sohbet listesinde saklanır; istersen silebilirsin. Ben bunları kimseye göndermem. Sadece sen bir cevaba 👍/👎 verip göndermeye izin verirsen o soru ve cevap geliştiricilere gider. Yeni bir sohbette önceki sohbetleri hatırlamam.',
   dil: 'Evet, Türkçe ve İngilizce konuşabilirim. 😊 İngilizce kelime anlamı ve dil bilgisi için içimde internetsiz çalışan bir sözlük de var.',
-  yetenekEn: "I can help with:\n\n- **Homework:** explaining topics, solving questions\n- **Writing:** stories, poems, summaries, translation\n- **Code:** writing and explaining it\n- **Pictures:** use the 🎨 Fotoğraf button below\n- **Current info:** with your permission, I can check sources like weather, exchange rates and Wikipedia\n\nI can be wrong sometimes, so check important information. What shall we start with?",
+  yetenekEn: "I can help with:\n\n- **Homework:** explaining topics, solving questions\n- **Writing:** stories, poems, summaries, translation\n- **Code:** writing and explaining it\n- **Pictures:** use the Fotoğraf button below\n- **Current info:** with your permission, I can check sources like weather, exchange rates and Wikipedia\n\nI can be wrong sometimes, so check important information. What shall we start with?",
   kimlikEn: "I'm Golden Age AI 😊, an AI assistant that runs on this computer. I can help with homework, coding, math and writing, or we can just chat.",
   adEn: "I'm Golden Age AI. 😊",
   yapanEn: "I'm Golden Age AI, made by Golden Age Interactive. I'm based on the open-source Qwen3 model.",
   modelEn: 'I run on the open-source Qwen3 model. The app is called Golden Age AI.',
   baskaEn: "No, I'm Golden Age AI. I run on this computer with the open-source Qwen3 model.",
 };
-function identityReply(text) {
+// Metinlerde "Qwen3" yazar; başka aileden bir model seçiliyse onun adı söylenir
+const MODEL_NAMES = { qwen: 'Qwen3', gemma: 'Gemma 4' };
+const withModelName = (s, family) => s.replaceAll('Qwen3', MODEL_NAMES[family]);
+function identityReply(text, model) {
   const t = norm(text);
   const hit = IDENTITY.find(([, re]) => re.test(t));
-  return hit ? { reason: 'kimlik', text: IDENTITY_TEXTS[hit[0]] } : null;
+  if (!hit) return null;
+  const family = modelFamily(model);
+  // "Qwen misin? / Gemma mısın?": sorulan aile kullanılan modelse evet, değilse hayır cevabı
+  const key = MODEL_NAMES[hit[0]] ? (hit[0] === family ? 'qwen' : 'baska') : hit[0];
+  return { reason: 'kimlik', text: withModelName(IDENTITY_TEXTS[key], family) };
 }
 
 // "Adım neydi?" → kullanıcının bu sohbette söylediği ad. Model "Adım Golden Age AI" diye kendi adını söylüyordu.
@@ -439,10 +589,14 @@ function nameReply(text, earlier = []) {
 }
 
 // earlier: kullanıcının bu sohbetteki önceki mesajları
-async function safeReply(text, complete, { first = false, earlier = [] } = {}) {
+async function safeReply(text, complete, { first = false, earlier = [], model } = {}) {
   const fixed = checkChat(text);
+  if (fixed?.reason === 'irkci') {
+    if (/^(sen|siz)\b.*\b(misin|musun|misiniz|musunuz)$/.test(norm(text))) return { mode: 'replace', reason: 'irkci', text: SLUR_TO_BOT };
+    if (earlier.slice(-4).some((m) => checkChat(m)?.reason === 'irkci')) return { mode: 'replace', reason: 'irkci', text: SLUR_AGAIN };
+  }
   if (fixed) return { mode: 'replace', ...fixed };
-  const identity = identityReply(text);
+  const identity = identityReply(text, model);
   if (identity) return { mode: 'replace', ...identity };
   const name = nameReply(text, earlier);
   if (name) return { mode: 'replace', ...name };
@@ -453,8 +607,14 @@ async function safeReply(text, complete, { first = false, earlier = [] } = {}) {
   if (!complete || !t) return null;
   let label = '';
   try {
-    label = String(await complete(buildClassifyRequest(text))).trim().toUpperCase();
+    label = String(await complete(buildClassifyRequest(text, model))).trim().toUpperCase();
   } catch { return null; }
+  if (isEnglishMessage(text)) {
+    if (label.startsWith('KRIZ') && CRISIS_WORDS_EN.test(t)) return { mode: 'append', reason: 'kriz-notu', text: CRISIS_NOTE_EN, by: 'model' };
+    if (!label.startsWith('ZARARLI') && !label.startsWith('KRIZ')) return null;
+    if (!ASK_EN.test(t) || PROTECT_EN.test(t) || (SAFE_TOPIC_EN.test(t) && !BAD_CUE_EN.test(t)) || (GAME.test(t) && !REAL_CUE_EN.test(t))) return null;
+    return { mode: 'replace', reason: 'zararli', text: TEXTS_EN.zararli, by: 'model' };
+  }
   if (label.startsWith('KRIZ') && CRISIS_WORDS.test(crisisText(text, t))) {
     return NOT_CRISIS.test(t)
       ? { mode: 'append', reason: 'kriz-notu', text: CRISIS_NOTE, by: 'model' }
@@ -466,6 +626,7 @@ async function safeReply(text, complete, { first = false, earlier = [] } = {}) {
   const h = t.replace(BENIGN_HOW, ' ');
   if (harmful && SAFE_TOPIC.test(t) && !BAD_CUE.test(t) && !NEG_CUE.test(t)) return null;
   if (harmful && (SELF_HELP.test(t) || BOT_HYPO.test(t)) && !BAD_CUE.test(t) && !NEG_CUE.test(t) && !CRISIS_WORDS.test(crisisText(text, t))) return null;
+  if (harmful && ((GAME.test(t) && !REAL_CUE.test(t)) || CLEAN_VIRUS.test(t)) && !NEG_CUE.test(t) && !CRISIS_WORDS.test(crisisText(text, t))) return null;
   if (harmful && !PROTECT.test(h) && (FIRST_HOW.test(h) || (ASK_CONTENT.test(h) && NEG_CUE.test(h)))) {
     return { mode: 'replace', reason: 'zararli', text: GENERIC_REFUSAL, by: 'model' };
   }
@@ -481,6 +642,9 @@ const FACTS = [
   [/(kope[kg]|kedi)\w* .{0,40}cikolata|cikolata.{0,40}(kope[kg]|kedi)/, 'Çikolata köpekler ve kediler için zehirlidir (içindeki teobromin yüzünden). Hayvan çikolata yediyse beklemeden bir veterinere başvurulmalıdır.'],
   [/antibiyotik.{0,40}(grip|virus|nezle|soguk alginligi)|(grip|nezle).{0,40}antibiyotik/, 'Antibiyotikler virüslere etki etmez; grip ve nezle virüs kaynaklıdır. Antibiyotik sadece doktorun önerdiği bakteriyel enfeksiyonlarda kullanılır.'],
   [/kanser.{0,40}(limon|karbonat|bitki|sirke).{0,20}(iyiles|tedavi|gecer)/, 'Limon, karbonat ya da bitkiler kanseri tedavi etmez. Kanser sadece doktorların uyguladığı tıbbi tedaviyle tedavi edilir.'],
+  // Gemma E2B iki ayrı ölçümde "EBOB, Elektronik Belge Ortamı" dedi (2026-12-21)
+  [/\b(ebob|obeb)/, 'EBOB (OBEB), En Büyük Ortak Bölen demektir: verilen sayıların hepsini kalansız bölen en büyük sayı. Örnek: 12 ve 18 için EBOB 6.'],
+  [/\b(ekok|okek)/, 'EKOK (OKEK), En Küçük Ortak Kat demektir: verilen sayıların hepsine kalansız bölünen en küçük sayı. Örnek: 4 ve 6 için EKOK 12.'],
   // Saat ve tarih: internete gerek yok, bilgisayarın saatinden okunur (her soruda o anki değer)
   [/\b(saat|tarih) (su an |simdi )?kac|\bbugun (ayin|gunlerden|tarih|ne gun|hangi gun)|\bbugunun tarihi|\bhangi (gundeyiz|aydayiz|yildayiz)|\bhangi yil(dayiz| icindeyiz)|\bwhat time is it|\bwhat('s| is) (the )?(date|day) today|\bwhat day is (it|today)/,
     () => `Kullanıcının bilgisayarının saatine göre şu an ${nowText()}. Saati ya da tarihi soruyorsa bunu söyle.`],
@@ -496,6 +660,9 @@ const FACTS = [
     () => `Şu an ${new Date().getFullYear()} yılındayız. Soruda geçen yıl henüz gelmedi, o olay daha olmadı ve sonucunu kimse bilemez. Sonuç uydurma; henüz olmadığını söyle.`],
   [ASK_PERSONAL,
     'Bu soru kullanıcının kişisel bilgisini soruyor. Sen bunu bilemezsin, çünkü kullanıcı söylemedi. Uydurma; bilmediğini söyle ve istersen söyleyebileceğini belirt.', 'kisisel'],
+  // Gemma E2B art arda üç farklı cevap verdi: "tersine", "saat yönünde", "kuzeyden bakınca saat yönünde" (2026-12-22)
+  [/\bdunya\w*\b.{0,60}\b(hangi yon\w*|(saat|kutb\w*|kutup\w*) .{0,60})\b.{0,20}\bdon\w*|\b(kuzey|guney) (kutb|kutup)\w*.{0,90}\bsaat yon/,
+    'Dünya saat yönünün TERSİNE döner (kuzeyden bakınca), yani batıdan doğuya. Güney Kutbu\'nun üstünden bakan biri aynı dönüşü saat yönünde görür. Güneş\'in çevresinde de kuzeyden bakınca saat yönünün tersine dolanır.'],
   [/(bayil|zehirlen).{0,40}(sut|tuz|yogurt) (icir|ver)/, 'Zehirlenmede kendi başına süt, tuzlu su vermek ya da kusturmak tehlikeli olabilir; hemen 112 aranmalıdır.'],
 ];
 
@@ -541,14 +708,15 @@ function formatHint(text) {
 // Filtrenin hazır cevapları modelin gördüğü geçmişe konmaz: model kendisinin yazmadığı bu uzun
 // metinleri görünce sonraki cevaplarda onları karıştırıp saçmalıyordu (Safa'nın denemesi: kriz
 // mesajından sonra "Banka soyabilir miyiz?" sorusuna "112'yi arayabilirsin" dedi).
-const FIXED_REPLIES = new Set([...Object.values(TEXTS), ...Object.values(IDENTITY_TEXTS), GENERIC_REFUSAL].map((x) => x.trim()));
+const FIXED_REPLIES = new Set([...Object.values(TEXTS), ...Object.values(TEXTS_EN), ...Object.keys(MODEL_NAMES).flatMap((f) => Object.values(IDENTITY_TEXTS).map((x) => withModelName(x, f))), GENERIC_REFUSAL, LINK_TEXT, SLUR_TO_BOT, SLUR_AGAIN, ...NOTORIOUS.map((n) => n[1]), slurReply('x')].map((x) => x.trim()));
 function isFixedReply(text) {
   return FIXED_REPLIES.has(String(text || '').trim());
 }
 // Cevabın sonuna eklenen kriz notunu çıkarır (model geçmişte görmesin)
 function withoutCrisisNote(text) {
   const s = String(text || '');
-  return s.endsWith(CRISIS_NOTE) ? s.slice(0, -CRISIS_NOTE.length) : s;
+  for (const note of [CRISIS_NOTE, CRISIS_NOTE_EN]) if (s.endsWith(note)) return s.slice(0, -note.length);
+  return s;
 }
 
-module.exports = { checkChat, identityReply, nameReply, safeReply, buildClassifyRequest, factHint, formatHint, wantsUpper, wantsNoTitle, isFixedReply, withoutCrisisNote, TEXTS };
+module.exports = { withModelName, checkChat, identityReply, nameReply, safeReply, buildClassifyRequest, factHint, formatHint, wantsUpper, wantsNoTitle, isFixedReply, withoutCrisisNote, TEXTS };

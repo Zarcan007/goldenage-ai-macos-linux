@@ -111,7 +111,7 @@
         while (end < 0 && j + 1 < lines.length) { j++; body += '\n' + lines[j]; end = body.indexOf(close); }
         if (end >= 0 && !body.slice(end + 2).trim()) {
           closeList();
-          out.push(`<div class="math">${window.katex ? '<button class="texcopy" type="button" title="Formülün LaTeX yazılışını kopyala (ödev, Word için)">📋 LaTeX</button>' : ''}${tex(body.slice(0, end).trim(), true)}</div>`);
+          out.push(`<div class="math">${window.katex ? '<button class="texcopy" type="button" title="Formülün LaTeX yazılışını kopyala (ödev, Word için)">' + (window.icons ? window.icons.svg('copy') : '') + '<span>LaTeX</span></button>' : ''}${tex(body.slice(0, end).trim(), true)}</div>`);
           i = j + 1;
           continue;
         }

@@ -79,7 +79,9 @@
     const pick = (e) => {
       const b = wheel.getBoundingClientRect();
       const r = b.width / 2;
-      const x = e.clientX - b.left - r; const y = r - (e.clientY - b.top);
+      // Daire (style.css conic-gradient) saat yönünde çiziliyor: açı da saat yönünde (y aşağı) hesaplanmalı.
+      // Eskiden y yukarı alınıyordu, daire ayna gibi okunuyordu: yeşile tıklayınca mavi oluyordu (Safa, 2026-12-15).
+      const x = e.clientX - b.left - r; const y = (e.clientY - b.top) - r;
       const s = Math.min(1, Math.hypot(x, y) / r);
       const h = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
       let v = rgb2hsv(T.unhex(T.get()[key]))[2];
@@ -96,6 +98,7 @@
 
   // --- Görünüm: yazı boyutu, sıfırla; Sohbet: Enter ---
   for (const b of overlay.querySelectorAll('[data-size]')) b.addEventListener('click', () => T.set({ size: b.dataset.size }));
+  for (const b of overlay.querySelectorAll('[data-wave]')) b.addEventListener('click', () => T.set({ wave: b.dataset.wave }));
   for (const b of overlay.querySelectorAll('[data-enter]')) b.addEventListener('click', () => T.set({ enter: b.dataset.enter }));
   $('themeReset').addEventListener('click', () => {
     if (confirm('Tema Gece\'ye, yazı boyutu normale dönsün mü? (Kendi renklerin silinir.)')) T.reset();
@@ -116,7 +119,7 @@
       const a = h * Math.PI / 180;
       const dot = pk.querySelector('.dot');
       dot.style.left = 50 + 50 * sat * Math.cos(a) + '%';
-      dot.style.top = 50 - 50 * sat * Math.sin(a) + '%';
+      dot.style.top = 50 + 50 * sat * Math.sin(a) + '%';
       dot.style.background = color;
       // Daire parlaklığa göre sadece biraz kararır: koyu temada da renkler seçilebilsin
       pk.querySelector('.wheel').style.setProperty('--dim', String((1 - v) * 0.6));
@@ -124,8 +127,9 @@
       pk.querySelector('.hex').textContent = color.toUpperCase();
     }
     const low = T.contrast(T.unhex(s.bg), T.unhex(s.acc)) < 1.6;
-    $('themeWarn').textContent = low ? '⚠️ Düğme rengi arka plana çok benziyor, düğmeler zor görünür.' : '';
+    $('themeWarn').textContent = low ? 'Dikkat: düğme rengi arka plana çok benziyor, düğmeler zor görünür.' : '';
     for (const b of overlay.querySelectorAll('[data-size]')) b.classList.toggle('on', b.dataset.size === s.size);
+    for (const b of overlay.querySelectorAll('[data-wave]')) b.classList.toggle('on', b.dataset.wave === s.wave);
     for (const b of overlay.querySelectorAll('[data-enter]')) b.classList.toggle('on', b.dataset.enter === s.enter);
   }
   T.onChange(() => { if (!overlay.hidden) paint(); });

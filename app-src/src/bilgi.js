@@ -36,11 +36,23 @@ const PAKETLER = [
     maddeler: (j) => j.bolumler.flatMap((d) => d.maddeler.map((m) => ({ ...m, ust: d.ad, tur: 'teknoloji' }))) },
   { dosya: 'sinema.json', not: `🎬 Sinema paketinden, internetsiz (${KAYNAK_NOTU}, Aralık 2026 itibarıyla; güncel bilgi için internetten bak).`,
     maddeler: (j) => j.bolumler.flatMap((d) => d.maddeler.map((m) => ({ ...m, ust: d.ad, tur: 'sinema' }))) },
+  // 0.2 paketleri
+  { dosya: 'hayvan-bitki.json', not: `🐾 Hayvanlar ve bitkiler paketinden, internetsiz (${KAYNAK_NOTU}).`,
+    maddeler: (j) => j.bolumler.flatMap((d) => d.maddeler.map((m) => ({ ...m, ust: d.ad, tur: 'doga' }))) },
+  { dosya: 'uzay.json', not: `🪐 Uzay paketinden, internetsiz (${KAYNAK_NOTU}, Aralık 2026 itibarıyla).`,
+    maddeler: (j) => j.bolumler.flatMap((d) => d.maddeler.map((m) => ({ ...m, ust: d.ad, tur: 'uzay' }))) },
+  { dosya: 'saglik.json', not: `🩺 Sağlık paketinden, internetsiz (${KAYNAK_NOTU}). Bilgi amaçlıdır, doktorun yerini tutmaz; şikâyetin varsa doktora, acil durumda 112'ye başvur.`,
+    maddeler: (j) => j.bolumler.flatMap((d) => d.maddeler.map((m) => ({ ...m, ust: d.ad, tur: 'saglik' }))) },
 ];
-const YENI = new Set(['cografya', 'bilim', 'sporcular', 'edebiyat', 'televizyon', 'finans', 'sanat', 'oyunlar', 'teknoloji', 'sinema']); // 0.1.8 ve 0.1.9 paketleri: ek korumalar
+const YENI = new Set(['doga', 'uzay', 'saglik', 'cografya', 'bilim', 'sporcular', 'edebiyat', 'televizyon', 'finans', 'sanat', 'oyunlar', 'teknoloji', 'sinema']); // 0.1.8 ve 0.1.9 paketleri: ek korumalar
 // Finans: "borsa nedir" pakete gelir (GUNCEL'deki borsa/hisse burada sayılmaz), "dolar ne kadar", "hangi hisseyi alayım" gelmez
 const GUNCEL_FIN = /\b(fiyat\w*|kac (tl|lira|dolar|euro|para)\w*|ne kadar|bugun\w*|yarin\w*|simdi\w*|su an\w*|son dakika|guncel\w*|haber\w*|canli|kac oldu)\b/;
 const FIN_TAVSIYE = /\b(al(ayim|mali|malimiyim|maliyim|inir|sam|sak|irsam|irsak)|sat(ayim|mali|ilir|sam|sak)|yatirim yap\w*|kazandir\w*|zengin\w*|tavsiye\w*|oner\w*|para kazan\w*|yukselir mi|duser mi|artar mi|azalir mi|mantikli mi|karli mi)\b/;
+// 0.2 paketleri (hayvan, uzay, sağlık): adlar günlük kelime ("Aslan", "Kartal", "Ay", "Yunus", "ateş").
+// Sadece açıkça bilgi isteyen soruda cevap verir; burç, ilçe, takım, kişi adı, masal ve kişisel sağlık sorusunda vermez.
+const DOGA_SOR = /\b(nedir|nelerdir|ne demek\w*|hakkinda|anlat\w*|acikla\w*|bilgi|tanit\w*|ozellik\w*|belirti\w*|neden olur|nasil (olusur|olur|bulasir|calisir|beslenir|ureyen|urer|yasar|avlanir|korunur|gorunur)|ne yer|ne ile beslenir|neyle beslenir|nerede yasar\w*|nerelerde yasar\w*|kac (yil|metre|kilo|tane|gun|saat|derece|km|kilometre|uydu\w*|kalbi|bacagi|disi)\w*|ne kadar (yasar|uzak\w*|buyuk\w*|hizli\w*|agir\w*)|kim(dir)?|ne zaman|gorev\w*|ne ise yarar|tur(u|leri)|cesit\w*|kesfet\w*|kesfi)\b/;
+const DOGA_DEGIL = /\b(burc\w*|ilce\w*|belediye\w*|mahalle\w*|semt\w*|takim(i|in|ini)?|besiktas\w*|galatasaray\w*|soyad\w*|soyisim|isminin|adinin|ismi|sarki\w*|film\w*|dizi\w*|oyun\w*|minecraft|masal\w*|hikaye\w*|siir\w*|fikra\w*|ruya\w*|ruyada|tabir\w*|araba\w*|marka\w*|fiyat\w*|kac (tl|lira|dolar|euro|para)\w*|bugun\w*|yarin\w*|dun|simdi\w*|su an\w*|haber\w*|son dakika|tarif\w*|pisir\w*|emre|bakanlig\w*|bakani|hastane\w*|randevu\w*)\b/;
+const KISISEL_SAGLIK = /\b(bende|benim|bana|beni|bizim|annem\w*|babam\w*|kardesim\w*|abim\w*|ablam\w*|dedem\w*|ninem\w*|arkadasim\w*|sevgilim\w*|kopegim\w*|kedim\w*|(?!(astim|\w*yardim|kalitim|uretim|tuketim|iletim)\b)\w+(yorum|dum|dim|tum|tim)|\w{3,}(im|um) (agri\w*|yan\w*|kan\w*|sis\w*|cok|var|yok|kasin\w*)|ne yapmaliyim|ne yapayim|ne yapsam|gecmiyor|ilac\w*|hap|haplar\w*|doz\w*|tedavi\w*|kurtul\w*|zayifla\w*|kilo ver\w*)\b/;
 // Oyun ve teknoloji paketlerinde CIHAZ yerine: kendi cihazının sorunu, indirme, hile ("Minecraft oyunu nedir" pakete gelir)
 const SORUN = /\b(telefonum|bilgisayarim|tabletim|laptopum|hesabim|oyunum|sifre\w*|donuyor|dondu|bozuldu|acilmiyor|calismiyor|kasiyor|yavasladi|kapaniyor|cokuyor|hata veriyor|indir\w*|yukle\w*|kurulur|kurulum\w*|hile\w*|bedava|ucretsiz|nasil oynanir|nasil gecilir|nasil kazanilir|nasil yapilir)\b/;
 // Tek kelimelik eser adları ('Çukur', 'Ezel', 'Dönüşüm', 'Hamlet') sadece kitap/dizi bağlamında: "yolda çukur var" pakete gitmez
@@ -126,7 +138,10 @@ function cozumle(soru) {
   const tarih = k.some((w) => TARIH.has(w) || OLAY.has(w));
   const konu = k.filter((w) => !SORU.has(w) && !DERS.has(w) && !TARIH.has(w));
   const istek = k.some((w) => SORU.has(w)) || /\?\s*$/.test(soru);
-  return { tum: k, konu, tarih, istek, kim: k.some((w) => KIM.test(w)), icat: k.some((w) => ICAT.test(w)), eser: k.some((w) => ESER_BAGLAM.test(w)), tanim: k.some((w) => TANIM.test(w)) && !k.some((w) => URET.test(w)) };
+  const n = norm(soru);
+  const bilgiIste = !DOGA_DEGIL.test(n) && DOGA_SOR.test(n);
+  const kisisel = KISISEL_SAGLIK.test(n);
+  return { bilgiIste, kisisel, tum: k, konu, tarih, istek, kim: k.some((w) => KIM.test(w)), icat: k.some((w) => ICAT.test(w)), eser: k.some((w) => ESER_BAGLAM.test(w)), tanim: k.some((w) => TANIM.test(w)) && !k.some((w) => URET.test(w)) };
 }
 
 // Ad, konu kelimelerinin içinde yan yana geçiyor mu? Kaçıncı kelimede?
@@ -151,19 +166,24 @@ function eniyi(c) {
     if (a.madde.bulus && !c.icat && c.konu.length !== a.k.length) continue;
     if (a.madde.eser && !a.madde.serbest && a.k.length === 1 && !c.eser) continue;
     if (a.madde.kavram && !c.tanim) continue;
+    if (a.madde.acik && c.kim && !a.madde.kisi) continue; // "Yıldız Tilbe kimdir"
+    if (a.madde.acik && !c.bilgiIste && !(a.k.length >= 2 && c.konu.length === a.k.length && c.tum.length === c.konu.length)) continue; // tek başına yazılan iki kelimelik ad ("mavi balina") da olur
+    if (a.madde.tur === 'saglik' && c.kisisel) continue;
     const skor = a.k.reduce((n, w) => n + (BOS.has(w) ? 3 : 10), 0) + (a.madde.tur === 'ulke' ? 0 : 1) - i * 0.1 // eşitlikte sorunun başındaki konu
-      + (a.madde.kisi ? (c.kim ? 2 : -0.5) : 0); // "Mendel kimdir" → Gregor Mendel; "Mendel nedir" → Mendel kalıtımı
+      + (a.madde.kisi ? (c.kim ? 2 : -0.5) : 0)
+      + (a.madde.acik && a.k.join(' ') === kelimeler(a.madde.baslik).join(' ') ? 0.5 : 0); // kendi adı: "beyin" → Beyin, Sinir sistemi değil // "Mendel kimdir" → Gregor Mendel; "Mendel nedir" → Mendel kalıtımı
     if (!best || skor > best.skor) best = { ...a, i, skor };
   }
   return best;
 }
 
 // Konu kelimelerinin hepsini kapsayan bölüm başlığı (en az 2 kelime): "newtonun ikinci yasasi" → o bölüm
-function bolumBul(konu, madde) {
-  if (konu.length < 1) return null;
+function bolumBul(konu, madde, c) {
+  if (konu.length < 1 || (!madde && c?.kim)) return null; // "Yunus Emre kimdir" → bir bestecinin 'Yunus Emre Oratoryosu' bölümü değil
   let best = null;
   for (const b of BASLIKLAR) {
     if (madde && b.madde !== madde) continue;
+    if (c && b.madde.acik && (!c.bilgiIste || (b.madde.tur === 'saglik' && c.kisisel))) continue;
     const tutan = konu.filter((w) => b.k.some((h) => eslesir(w, h) || eslesir(h, w))).length;
     if (tutan < konu.length || (!madde && tutan < 2)) continue;
     const skor = tutan * 10 - b.k.length;
@@ -346,14 +366,15 @@ function bul(t) {
   const a = eniyi(c);
   // "Newton'un ikinci yasası": kişi adı geçiyor ama soru bir fen konusunun bölümü (kimdir değilse konu önce)
   if (a?.madde.kisi && !c.kim && (c.istek || c.tum.length <= 5)) {
-    const b = bolumBul(c.konu, null);
+    const b = bolumBul(c.konu, null, c);
     if (b && !b.madde.kisi && b.madde.tur !== 'ulke') return { madde: b.madde, bolum: b.bolum, text: true };
   }
   // Bilgisayar/telefon virüsü, oyun mantarı…: fen paketi konusu değil
   if (a?.madde.tur === 'fen' && /\b(bilgisayar|telefon|tablet|laptop|hesab|sifre|program|uygulama|site|oyun|minecraft|discord|instagram|whatsapp)\w*/.test(n)) return null;
   if (a && YENI.has(a.madde.tur)) {
     const tur = a.madde.tur;
-    if (tur === 'finans' ? GUNCEL_FIN.test(n) || FIN_TAVSIYE.test(n) : GUNCEL.test(n)) return null;
+    if (['doga', 'uzay', 'saglik'].includes(tur)) { if (DOGA_DEGIL.test(n)) return null; } // "ne kadar uzak" burada geçerli
+    else if (tur === 'finans' ? GUNCEL_FIN.test(n) || FIN_TAVSIYE.test(n) : GUNCEL.test(n)) return null;
     // Cihaz sorusu ("telefonum donuyor"): eşleşen ad dışındaki kelimelerde cihaz geçiyorsa paket karışmaz
     const diger = c.tum.filter((w) => !a.k.some((x) => eslesir(w, x))).join(' ');
     if ((tur === 'oyunlar' || tur === 'teknoloji' ? SORUN.test(n) : CIHAZ.test(diger)) || (a.madde.bulus && !c.icat && !c.istek)) return null;
@@ -372,7 +393,7 @@ function bul(t) {
     const b = bolumBul(fazla, a.madde);
     if (b && (c.istek || c.tum.length <= 5) && !(a.madde.tur === 'fen' && (fenSayi || HESAP.test(n)))) return { madde: a.madde, bolum: b.bolum, text: true };
   } else if (c.istek && !fenSayi && !HESAP.test(n)) {
-    const b = bolumBul(c.konu, null);
+    const b = bolumBul(c.konu, null, c);
     if (b && b.madde.tur !== 'ulke') return { madde: b.madde, bolum: b.bolum, text: true };
   }
   // Konu bulundu ama soru başka bir şey soruyor ("Hititlerin başkenti neresiydi?")

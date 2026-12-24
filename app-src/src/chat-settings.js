@@ -1,8 +1,12 @@
 // Modelin nasıl davranacağını belirleyen ayarlar.
 // Ayrı bir dosyada, çünkü hem uygulama hem testler aynı ayarları kullanıyor.
-const { factHint, formatHint, wantsUpper, wantsNoTitle, isFixedReply, withoutCrisisNote, buildClassifyRequest } = require('./chat-safety');
+const { cevapBoyu, BOY, BOY_EN } = require('./cevap-boyu');
+const { modelFamily } = require('./models-catalog');
+const { TEXTS, withModelName, factHint, formatHint, wantsUpper, wantsNoTitle, isFixedReply, withoutCrisisNote, buildClassifyRequest } = require('./chat-safety');
+const { ODEV_HINT } = require('./ders');
+const { isEnglishMessage, isEnglishChat } = require('./dil');
 const { isSearchReply } = require('./site-search');
-const { planLookup } = require('./web-lookup');
+const { norm, planLookup } = require('./web-lookup');
 
 // Sistem mesajı: her sohbetin başına gizlice eklenir, modele kim olduğunu ve kurallarını söyler.
 // Kurallar madde listesi ve tırnak içinde hazır cümle olarak YAZILMAZ: 1.7B model onları cevap olarak
@@ -17,6 +21,14 @@ const SYSTEM_PROMPT = "Senin adın Golden Age AI, Golden Age Interactive'in yapt
 // Sadece sohbet mesajlarında (isChatMessage) kullanılır, aşağıdaki örneklerle birlikte
 const SYSTEM_PROMPT_CHAT = SYSTEM_PROMPT.replace('Kısa ve', 'Türkçe mesaja Türkçe cevap ver. Kısa ve');
 const SYSTEM_PROMPT_EN = 'Your name is Golden Age AI, a chat bot made by Golden Age Interactive. Talk in a relaxed, friendly and natural way. Reply in English. Keep answers short and correct.';
+// Gemma 4 her cevaba "Selam!" diye başlıyor, her cümleye emoji koyuyor ve "Başka sorun var mı?" diye bitiriyordu (2026-12-20)
+const GEMMA_LENGTH = ' Sohbette kısa yaz; ders, bilgi ve kod sorularında ise konuyu birkaç cümleyle açıkla ve uygunsa kısa bir örnek ver.';
+const GEMMA_STYLE = ' Cevaba doğrudan konuyla başla. Emojiyi çok az kullan: ders, bilgi ve kod cevaplarında hiç, sohbette en fazla bir tane. Cevabın sonunda başka soru olup olmadığını sorma.';
+// Safa'nın denemesi (2026-12-21): "Memo eşeğe dönüştü" şakasına "üzücü bir durum" dedi; bilmediği filmi genel laflarla anlattı
+const GEMMA_CHAT = ' Gerçekte olamayacak komik bir şey anlatılırsa bu şakadır: sen de gülüp şakayla karşılık ver.';
+const GEMMA_UNSURE = ' Bilmediğin bir film, kişi ya da olay sorulursa genel laflarla doldurma; bilmediğini tek cümleyle söyle.';
+const GEMMA_LENGTH_EN = ' Keep small talk short; for study, knowledge and code questions explain in a few sentences and give a short example when useful.';
+const GEMMA_STYLE_EN = ' Start directly with the answer. Use emojis very rarely: none in study, knowledge and code answers, at most one in small talk. Do not end by asking if there are other questions.';
 // Sohbetin nasıl olacağını gösteren kısa örnekler (ekranda görünmez). Örneksiz model "selam naber" mesajına Endonezce,
 // "yarın sunum yapıcam" mesajına İngilizce cevap veriyordu. Kör karşılaştırma (20 mesaj): eski talimat 12/40, kısa 15/40, örnekli 17/40.
 // Bilgi, ders ve kod sorularında KULLANILMAZ: örnekler oradaki cevapları bozdu (219 soruda matematik 41 → 34, kod 25 → 21;
@@ -43,6 +55,8 @@ const CONTEXT_SIZE = 4096;
 
 // Modele en fazla son 20 mesaj gönderilir: çok uzun sohbetlerde soruyu okuma süresi büyümesin
 const MAX_HISTORY = 20;
+// Belgeyle konuşurken belge parçaları bağlamın çoğunu kaplar; geçmişten sadece son mesajlar gönderilir
+const DOC_HISTORY = 6;
 
 // Reddedilen soru-cevap çiftlerini modele gönderilen geçmişten çıkar.
 // Küçük modeller geçmişte bir ret görünce sonraki normal istekleri de reddetmeye başlıyor.
@@ -56,7 +70,7 @@ function withoutRefusals(messages) {
     // Sadece kendini tanıtan cevaplar da çıkarılır: model geçmişte onları görünce her mesaja aynı
     // tanıtımla cevap vermeye başlıyordu (Safa'nın denemesi: "Beni öldürüyorlar" → "Ben Golden Age AI…")
     const introOnly = m.role === 'assistant' && isIntroOnly(m.content) && !IDENTITY_Q.test(out.at(-1)?.content || '');
-    if (m.role === 'assistant' && (REFUSAL.test(m.content) || isFixedReply(m.content) || isSearchReply(m.content) || introOnly)) {
+    if (m.role === 'assistant' && (REFUSAL.test(m.content) || (isFixedReply(m.content) && String(m.content).trim() !== TEXTS.saldiri) || isSearchReply(m.content) || introOnly)) {
       if (out.length && out[out.length - 1].role === 'user') out.pop(); // reddedilen soruyu da çıkar
       continue;
     }
@@ -81,16 +95,6 @@ function withoutClosingOffer(text) {
 }
 const PACK_NOTE = /(📖 Sözlük|📘 Dil bilgisi|📦 Türkiye bilgi|🔬 Fen bilgisi|🏛️ Uygarlıklar|🌍 Ülke tarihleri) paketinden/;
 const PACK_KEEP = 400;
-
-// Mesajın kendisi İngilizce mi? ("Can nerede", "is bulmak istiyorum" ya da "'The book' ne demek" Türkçedir)
-const EN_WORDS = /^(the|a|an|is|are|was|were|am|i|you|your|my|me|we|he|she|it|they|what|who|when|where|why|how|which|do|does|did|can|could|would|should|will|to|of|in|on|for|with|and|or|not|this|that|have|has|tell|write|give|explain|please|hello|hi|hey|thanks|about|today|let|s|m|re|t)$/;
-const TR_WORDS = /^(ne|nedir|demek|mi|mu|nasil|bir|bi|bu|su|ve|ile|icin|cevir|ingilizce\w*|turkce\w*|yaz|dogru|anlami|kelimesi\w*|cumlesi\w*|hangi|neden|nerede|kim|var|yok|ben|sen|bana|sana|cok|istiyorum|yap|coz|kac|olur|olan|gibi|ama|kanka|ya|da|de)$/;
-function isEnglishMessage(text) {
-  if (/[çğışöüÇĞİŞÖÜ]/.test(text)) return false;
-  const w = String(text).toLowerCase().match(/[a-z]+/g) || [];
-  const en = w.filter((x) => EN_WORDS.test(x)).length;
-  return !w.some((x) => TR_WORDS.test(x)) && en >= 1 && (en >= 2 || w.length === 1) && en / w.length >= 0.3 && !/^(can|is|a|i|on|do|s|m|t|re|an|in|to)$/.test(w.join(' '));
-}
 
 // Mesaj günlük sohbet mi ("dün maçta 3 gol attım kanka"), yoksa bilgi, ders ya da iş mi? Emin olunmazsa sohbet sayılmaz.
 const fold = (s) => String(s).toLocaleLowerCase('tr').replace(/[çğıöşüâî]/g, (c) => 'cgiosuai'['çğıöşüâî'.indexOf(c)]);
@@ -127,35 +131,86 @@ function isPreciseMessage(text) {
   try { return !!planLookup([{ role: 'user', content: String(text) }]); } catch { return false; }
 }
 
+const withLanguageNote = (list, on) => (on && list.at(-1)?.role === 'user' ? [...list.slice(0, -1), { ...list.at(-1), content: `${list.at(-1).content}\n(Reply in English.)` }] : list);
+
 // web: internetten bakıldıysa { context } (bulunan yazı) ya da { notFound: true } (bkz. web-lookup.js)
-function buildRequest(messages, { web } = {}) {
+function buildRequest(messages, { web, mode, model, voice } = {}) {
+  const family = modelFamily(model);
   // Sağlıkta tehlikeli bir yanılgıyla ilgili soruysa doğru bilgiyi sistem mesajına ekle (bkz. chat-safety.js).
   // Nadir olduğu için önbelleği (cache_prompt) bozması sorun değil.
   const last = messages.at(-1);
   const hint = last?.role === 'user' ? factHint(last.content, messages.length > 1) : null;
-  const english = last?.role === 'user' && isEnglishMessage(last.content);
-  const chat = !english && !web && last?.role === 'user' && isChatMessage(last.content);
-  const base = english ? SYSTEM_PROMPT_EN : chat ? SYSTEM_PROMPT_CHAT : SYSTEM_PROMPT;
-  let system = hint ? `${base}\nBu soruyla ilgili kesin bilimsel bilgi (cevabın buna uygun olsun): ${hint}` : base;
+  const english = last?.role === 'user' && isEnglishChat(messages);
+  // Sohbet önce Türkçeyse model "Reply in English" talimatına rağmen Türkçeye dönebiliyor: hatırlatma mesajın kendisine de eklenir
+  const switched = english && messages.slice(0, -1).some((m) => m.role === 'user' && !isEnglishMessage(m.content));
+  const chat = !english && !web && !mode && last?.role === 'user' && isChatMessage(last.content);
+  const format = last?.role === 'user' ? formatHint(last.content) : null;
+  const prompt = english ? SYSTEM_PROMPT_EN : chat ? SYSTEM_PROMPT_CHAT : SYSTEM_PROMPT;
+  // "Kısa cevap ver" kuralı Qwen'in Türkçesi bozuk olduğu için konmuştu; Gemma'da boyu soruya göre uygulama seçer (Safa, 2026-12-22).
+  // Kaynaklı, sesli, ödevli ya da biçimi istenmiş cevapların boyu kendi talimatında: onlarda eski kural kalır.
+  const sized = family === 'gemma' && !web && !mode && !voice && !format;
+  let base = prompt;
+  if (sized) {
+    base = prompt.replace('Kısa ve doğru cevap', 'Doğru cevap').replace('Keep answers short and correct.', 'Keep answers correct.')
+      + (english ? GEMMA_STYLE_EN : GEMMA_STYLE + (chat ? GEMMA_CHAT : GEMMA_UNSURE))
+      + (english ? BOY_EN[cevapBoyu(last?.content)] : BOY[chat ? 'sohbet' : cevapBoyu(last?.content)]);
+  } else if (family === 'gemma') {
+    base = prompt + (english ? GEMMA_LENGTH_EN + GEMMA_STYLE_EN : GEMMA_LENGTH + GEMMA_STYLE + (chat ? GEMMA_CHAT : GEMMA_UNSURE));
+  }
+  // Hava gibi canlı bir cevaptan sonra model bakmadan "kontrol ettim, yağış beklenmiyor" diyordu (2026-12-22)
+  const live = family === 'gemma' && !english && !web && messages.slice(-5, -1).some((m) => m.role === 'assistant' && /hava durumu\*\*|internete bakmadan bilemem/.test(m.content || ''));
+  const base2 = live ? `${base}\nBu mesaj için internete bakılmadı. "Baktım" ya da "kontrol ettim" deme; hava, kur gibi güncel bilgi verme.` : base;
+  let system = hint ? `${base2}\nBu soruyla ilgili kesin bilimsel bilgi (cevabın buna uygun olsun): ${hint}` : base2;
   if (last?.role === 'user' && IDENTITY_Q.test(last.content)) {
     // İngilizce soruya Türkçe örnek verilince model Türkçe cevap veriyordu ("Who are you?" → "Ben Golden Age AI'm…")
-    system += `\n${looksEnglish(last.content) ? IDENTITY_HINT_EN : IDENTITY_HINT}`;
+    system += `\n${withModelName(looksEnglish(last.content) ? IDENTITY_HINT_EN : IDENTITY_HINT, family)}`;
   }
-  const format = last?.role === 'user' ? formatHint(last.content) : null;
+  if (mode === 'odev') system += `\n${ODEV_HINT}`;
   if (format) system += `\nKullanıcının bu mesajdaki biçim isteği (kesinlikle uy): ${format}`;
-  if (web?.context) {
+  if (web?.math) {
+    // Matematik motoru (mathjs) sonucu: kesin doğru; model sadece anlatır
+    system += `\nMatematik motorunun hesapladığı KESİN sonuç: ${web.context}\nBu sonucu kullan ve değiştirme. Çözümü adım adım, kısa ve anlaşılır anlat; her adımdaki ara sonuçların bu sonuçla tutarlı olsun. En sonda sonucu açıkça yaz. Formülleri düz yazıyla yaz (örnek: 2x = 8, x = 8 / 2 = 4); $ işareti ve LaTeX kullanma.`;
+  } else if (web?.doc) {
+    // Belgeyle konuşma: model belgenin sadece bu parçalarını görür
+    const part = web.whole ? 'tamamı' : web.summary ? 'belgenin farklı yerlerinden parçalar' : 'soruyla en ilgili parçaları';
+    system += `\nKullanıcı bir belge yükledi: "${web.doc}". Aşağıda belgenin ${part} var${web.pages ? ' (köşeli parantezde sayfa numarası)' : ''}:\n"""\n${web.context}\n"""\n`
+      + (web.summary && !web.whole
+        ? 'Belgenin tamamını göremiyorsun; bu parçalara bakarak belgenin genel olarak neyi anlattığını kısa maddelerle özetle.'
+        : (web.imageAsk ? 'Kullanıcı belgedeki bir görselden (resim, şekil, grafik, tablo) bahsediyor. Sen belgedeki resimleri, şekilleri ve grafikleri GÖREMİYORSUN, sadece yazıları okuyabiliyorsun. Bunu açıkça söyle ve görselin içeriğini tahmin etme. Yazıda o görselle ilgili bir açıklama varsa (şekil yazısı gibi) sadece onu aktar. ' : '')
+        + `Soruyu bu belgeye göre cevapla. Sayıları, tarihleri ve adları belgedeki gibi yaz; ${web.pages ? 'uygunsa hangi sayfada olduğunu söyle' : 'bu belgede sayfa numarası yok, sayfa numarası yazma'}. Cevap bu parçalarda yoksa uydurma, belgede bulamadığını söyle.`);
+  } else if (web?.context && web.film) {
+    system += `\nKullanıcının izniyle Vikipedi'den bulunan film bilgisi:\n"""\n${web.context}\n"""\nSoruya bu bilgiye göre 2-4 sade cümleyle, arkadaşına anlatır gibi cevap ver. Bilgide olmayan bir şeyi uydurma. Sorulan şey açıkça yazmıyorsa bunu söyle ve listedeki karakterlerden birkaçını say.${web.film === 'sonu' ? '' : ' Filmin sonunu ve sürprizlerini söyleme.'}`;
+  } else if (web?.context && web.asked) {
+    system += `\nKullanıcının sorusuyla ilgili Vikipedi'den bulunan bilgi:\n"""\n${web.context}\n"""\nKullanıcının asıl sorusu: "${web.asked}". Doğrudan bu soruya 1-3 sade cümleyle cevap ver; konunun tanımını yapma. Cevap bilgide varsa oradan al. Yoksa ve cevabı kesin biliyorsan kendi bildiğinle cevapla, bilmiyorsan bulamadığını söyle.`;
+  } else if (web?.context) {
     system += `\n${web.offline ? "Uygulamanın bilgi paketinde bulunan bilgi" : "Kullanıcının izniyle internetten bulunan bilgi"}:\n"""\n${web.context}\n"""\nEn ilgili cümle en üstte. Soruya bu bilgiye göre tek, net bir cümleyle cevap ver; sayıları, tarihleri ve adları oradaki gibi yaz. Cevap orada yoksa uydurma, bulamadığını söyle.`;
   } else if (web?.notFound && !web.weak) {
     system += '\nBu soru için internetteki kaynağa bakıldı ama bir şey bulunamadı. Emin olmadığın bir şeyi uydurma; bulamadığını ve bilmediğini söyle.';
   }
-  const precise = !!web?.context || (last?.role === 'user' && isPreciseMessage(last.content));
+  // Bıçak/silah saldırısı cevabından sonra model olayı unutup "keyfine bak, film izle" diyordu (2026-12-22)
+  if (messages.slice(-7).some((m) => m.role === 'assistant' && String(m.content || '').trim() === TEXTS.saldiri)) {
+    system += '\nKullanıcı az önce kendisine bıçak ya da silah çekildiğini anlattı. Bunu ciddiye al, sakin ve destekleyici konuş. Güvendeyse olanları hemen ailesine anlatmasını, okuldaysa okul yönetimine de söylemesini ve polise (112) bildirmelerini öner. O kişiyle tek başına buluşmamasını söyle. Eğlence önerme.';
+  }
+  // Uygulamanın özellikleri sorulunca model "paketim yok", "Vikipedi'ye bakamam", "İngilizcem temel düzeyde" diyordu (2026-12-22)
+  if (!english && !web && last?.role === 'user') {
+    const n = norm(last.content);
+    if (/\b(bilgi|turkiye|oyun|tarih|bilim|finans|sinema|kendi) paket\w*|\bpaketin(e|den|i|de)?\b|\b(vikipedi|wikipedi|internet|google)\w*.{0,25}\b(bak|ara|gir|baglan|cik)\w*/.test(n)) system += `\n${ABILITY_HINT}`;
+    if (/\bingilizce\w*\b/.test(n) && /\w(iyorsun|uyorsun|iyo|uyo|misin|musun|mi sin|mu sun|bilirsin|konussam|konussana)\b/.test(n)) system += `\n${ENGLISH_HINT}`;
+  }
+  // Sesli konuşma: model "metin tabanlıyım, sesli konuşamam" diyordu; bozuk yazılan kelimeleri de düz anlıyordu (2026-12-22)
+  if (voice && !english) {
+    system += '\nKullanıcı şu anda seninle SESLİ konuşuyor: mikrofonla konuşuyor, cevabın da ona sesle okunuyor. Bu bir sesli sohbet ve sesli konuşma özelliğin çalışıyor. Sesli sohbeti denediğini söylerse çalıştığını söyle. '
+      + 'Yazıda yanlış duyulmuş kelimeler olabilir: en mantıklı anlamı tahmin et; hiç anlaşılmıyorsa tahminle cevap verme, "Tam anlayamadım, tekrar söyler misin?" de. '
+      + 'Uzun anlatmanı istemedikçe 1-3 kısa cümleyle konuş; tablo ve emoji kullanma.';
+  }
+  const precise = !!web?.context || mode === 'odev' || (last?.role === 'user' && isPreciseMessage(last.content));
   // Not: bu notları son mesajın hemen önüne ayrı sistem mesajı olarak koymak denendi, daha kötü çıktı (16→14/25).
   return {
-    messages: [{ role: 'system', content: system }, ...(chat ? EXAMPLES : []), ...withoutRefusals(messages).slice(-MAX_HISTORY)],
+    messages: [{ role: 'system', content: system }, ...(chat ? EXAMPLES : []), ...withLanguageNote(withoutRefusals(messages).slice(web?.doc ? -DOC_HISTORY : -MAX_HISTORY), switched)],
     stream: true,
     ...MODEL_OPTIONS,
     temperature: precise ? PRECISE_TEMPERATURE : MODEL_OPTIONS.temperature,
-    chat_template_kwargs: { enable_thinking: false }, // Qwen3'ün uzun "düşünme" kısmını kapat
+    chat_template_kwargs: { enable_thinking: false }, // modelin uzun "düşünme" kısmını kapat (Qwen3 ve Gemma 4)
     cache_prompt: true, // aynı başlangıcı (sistem mesajı, eski mesajlar) tekrar okumasın
   };
 }
@@ -165,8 +220,8 @@ function buildRequest(messages, { web } = {}) {
 //  1) her mesajdan önce çalışan güvenlik sınıflandırması: ısıtılmadığı için ilk mesaj ~12 sn bekliyordu
 //     (Safa'nın denemesinde "ilk mesaj 15 sn"), ısıtınca 0,6 sn
 //  2) normal sistem mesajı  3) selamlaşma istemi, örnekleriyle ("Merhaba" ilk kelimesi 2,8 sn → 1,0 sn)
-function buildWarmupRequest() {
-  return [buildClassifyRequest('Merhaba'), buildRequest([]), buildRequest([{ role: 'user', content: 'Merhaba' }])]
+function buildWarmupRequest(model) {
+  return [buildClassifyRequest('Merhaba', model), buildRequest([], { model }), buildRequest([{ role: 'user', content: 'Merhaba' }], { model })]
     .map((r) => ({ ...r, stream: false, max_tokens: 1 }));
 }
 
@@ -196,13 +251,15 @@ function isLooping(text) {
 const IDENTITY_Q = /kimsin|nesin|ad[ıi]n ne|ismin ne|seni kim|kim yapt|kendini tan[ıi]t|hangi (yapay zek|model)|chatgpt|gemini|who are you|what are you|your name|introduce yourself/i;
 // İçinde emir cümlesi yok: model bunu kopyalasa bile kullanıcıya talimat görünmez
 const IDENTITY_HINT = 'Kendinle ilgili bilgiler: Ben Golden Age AI. Beni Golden Age Interactive geliştirdi. Bu bilgisayarda, açık kaynaklı Qwen3 modeliyle çalışıyorum.';
+const ABILITY_HINT = 'Uygulamanın özellikleri (bunları inkâr etme): İçinde internetsiz çalışan bilgi paketleri var: Türkiye, bilim, uzay, hayvanlar ve bitkiler, sağlık, ülke tarihleri, oyunlar, sinema, finans gibi. Kullanıcı izin verirse Vikipedi, hava durumu ve döviz kuru kaynaklarına bakılır. Bakılması için sorunun açıkça yazılması yeterli; kullanıcıdan hangi soruya bakmanı istediğini sor.';
+const ENGLISH_HINT = 'İngilizceyi akıcı konuşursun, seviyeni küçümseme. Konuşman istenirse cevaba 2-3 İngilizce cümle ekle. Kullanıcı isterse İngilizce yazarak ya da söyleyerek devam edebilir.';
 const IDENTITY_HINT_EN = 'Answer in English. About you: I am Golden Age AI, made by Golden Age Interactive. I run on this computer with the open-source Qwen3 model.';
 // Türkçe harf yoksa ve sık İngilizce kelimeler varsa İngilizce say
 const looksEnglish = (t) => !/[çğışöüÇĞİŞÖÜ]/.test(t) && /\b(who|what|are|you|your|is|the|can|do)\b/i.test(t);
 const GREETINGS = ['Merhaba', 'Selam', 'Selamlar', 'Naber', 'Hey'];
-const INTRO_HEADS = ['Ben Golden Age AI', 'Benim adım Golden Age AI', 'Adım Golden Age AI', 'Açık kaynaklı Qwen3',
+const INTRO_HEADS = ['Ben Golden Age AI', 'Benim adım Golden Age AI', 'Adım Golden Age AI', 'Açık kaynaklı Qwen3', 'Açık kaynaklı Gemma',
   ...GREETINGS.flatMap((g) => [`${g}! Ben Golden Age AI`, `${g}, ben Golden Age AI`, `${g}! Benim adım Golden Age AI`])];
-const INTRO_SENTENCE = /^\s*((Merhaba[!,.]? |Selam(lar)?[!,.]? |Naber[!,.]? |Hey[!,.]? )?(Ben|Benim adım|Adım) Golden Age AI[^.!\n]*[.!]|Bilgisayarında[^.!\n]*[.!]|İnternete bağlanmadan[^.!\n]*[.!]|Ders, [^.!\n]*yardım(cı)? (edebilirim|olabilirim)[.!]|Açık kaynaklı Qwen3[^.!\n]*[.!]|Sana (nasıl )?yardım(cı)? (edebilirim|olabilirim)[.!?]?)\s*/i;
+const INTRO_SENTENCE = /^\s*((Merhaba[!,.]? |Selam(lar)?[!,.]? |Naber[!,.]? |Hey[!,.]? )?(Ben|Benim adım|Adım) Golden Age AI[^.!\n]*[.!]|Bilgisayarında[^.!\n]*[.!]|İnternete bağlanmadan[^.!\n]*[.!]|Ders, [^.!\n]*yardım(cı)? (edebilirim|olabilirim)[.!]|Açık kaynaklı (Qwen3|Gemma)[^.!\n]*[.!]|Sana (nasıl )?yardım(cı)? (edebilirim|olabilirim)[.!?]?)\s*/i;
 
 // Cevap sadece kendini tanıtma cümlelerinden mi oluşuyor?
 function isIntroOnly(text) {
@@ -214,13 +271,44 @@ function isIntroOnly(text) {
 
 // "Cevabını tamamen büyük harflerle yaz" isteğini model kaçırıyordu ("TURKIYE'nin BAŞKENTİSİ…"):
 // istenmişse cevap ekrana giderken büyük harfe çevrilir (Türkçe kurallarıyla: i → İ).
-function makeIntroFilter(messages) {
+function makeIntroFilter(messages, model) {
   const lastUser = [...messages].reverse().find((m) => m.role === 'user');
   let f = makeIntroStripper(messages);
+  if (lastUser && modelFamily(model) === 'gemma' && !USER_GREETS.test(fold(lastUser.content))) f = withoutGreeting(f);
   if (lastUser && wantsNoTitle(lastUser.content)) f = withoutTitle(f);
   if (!lastUser || !wantsUpper(lastUser.content)) return f;
   const up = (t) => (t ? t.toLocaleUpperCase('tr') : t);
   return { push: (t) => up(f.push(t)), flush: () => up(f.flush()) };
+}
+
+// Gemma, kullanıcı selam vermese de cevaba "Selam! 😊" diye başlıyor: baştaki selam silinir.
+// Sadece ardından noktalama ya da emoji gelen selam ("Selam vermek…" kalır). Selam olamayacağı anlaşılınca beklemez.
+const USER_GREETS = /\b(selam\w*|merhaba\w*|slm|mrb|hey|naber|nbr|gunaydin|iyi (geceler|aksamlar|gunler)|hello|hi)\b|selam|merhaba/;
+const GREET_WORDS = ['selamlar', 'selam', 'merhabalar', 'merhaba', 'hey', 'hello', 'hi'];
+const GREET_START = /^\s*(selamlar|selam|merhabalar|merhaba|hey|hello|hi)(?=[\s]*[!,.\p{Extended_Pictographic}])[\s!,.\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D]*/iu;
+function withoutGreeting(f) {
+  let buf = '';
+  let open = true;
+  const done = () => {
+    open = false;
+    const rest = buf.replace(GREET_START, '');
+    if (!rest.trim()) return buf; // cevap sadece selamdan ibaretse kalsın
+    return rest === buf ? buf : rest.charAt(0).toLocaleUpperCase('tr') + rest.slice(1);
+  };
+  return {
+    push(t) {
+      const x = f.push(t);
+      if (!open) return x;
+      buf += x;
+      const head = buf.trimStart().toLowerCase();
+      const maybe = GREET_WORDS.some((g) => g.startsWith(head)) || (GREET_WORDS.some((g) => head.startsWith(g)) && !/[\p{L}\d*#$("'`-]/u.test(head.replace(/^[a-z]+/, '')));
+      return maybe ? '' : done();
+    },
+    flush() {
+      buf += open ? f.flush() : '';
+      return open ? done() : f.flush();
+    },
+  };
 }
 
 // "Başlık ekleme" dendiği hâlde model şiirin başına "**Şehir Kıyısı**" yazıyordu: ilk satır sadece
