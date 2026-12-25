@@ -237,6 +237,15 @@ messagesEl.addEventListener('click', async (e) => {
     setTimeout(() => flash.classList.remove('copied'), 900);
     return;
   }
+  const kaydet = e.target.closest('.savecode');
+  if (kaydet) {
+    const r = await window.api.saveCode({ code: kaydet.closest('.codeblock').querySelector('code').textContent, lang: kaydet.dataset.lang });
+    if (r.canceled) return;
+    kaydet.textContent = r.ok ? 'Kaydedildi ✓' : 'Kaydedilemedi';
+    kaydet.title = r.ok ? r.filePath : r.message;
+    setTimeout(() => (kaydet.textContent = 'Kaydet'), 2500);
+    return;
+  }
   const btn = e.target.closest('.copy');
   if (!btn || btn.classList.contains('act')) return;
   const code = btn.closest('.codeblock').querySelector('code').textContent;
@@ -599,6 +608,9 @@ function setBusy(busy) {
   document.body.classList.toggle('busy', busy); // yazarken düzenle / yeniden oluştur gizlenir
 }
 
+let listeBekleniyor = false;
+let listeGeldi;
+const ilkListe = new Promise((r) => { listeGeldi = r; });
 $('composer').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!voiceSending) endVoice(); // Durdur'a basıldı ya da elle yazıldı: sesli konuşma biter
@@ -607,6 +619,13 @@ $('composer').addEventListener('submit', async (e) => {
   const text = input.value.trim();
   if (!text) return;
   const wantsImage = imageMode || looksLikeImageRequest(text);
+  // Uygulama yeni açıldıysa model listesi daha gelmemiş olabilir: "model indir" demeden önce listeyi bekle (0.2.1)
+  if (!modelSel.value && !wantsImage) {
+    if (listeBekleniyor) return; // Enter'a üst üste basıldı
+    listeBekleniyor = true;
+    await Promise.race([ilkListe, new Promise((r) => setTimeout(r, 15000))]);
+    listeBekleniyor = false;
+  }
   if (!modelSel.value && !wantsImage) {
     // Model yokken Gönder eskiden sessizce hiçbir şey yapmıyordu (ilk beta kullanıcısı: "gönder çalışmıyor").
     // Yazdığı mesaj silinmez; ne yapması gerektiği söylenir ve indirme penceresi açılır.
@@ -996,6 +1015,7 @@ async function loadModels(preferred, warm = true) {
     statusEl.className = 'status ok';
   }
   if (warm && modelSel.value) warmup(modelSel.value);
+  listeGeldi();
   return models;
 }
 window.loadModels = loadModels;
@@ -1024,7 +1044,7 @@ async function warmup(model) {
   statusEl.title = '';
   statusEl.className = 'status ok';
 }
-modelSel.addEventListener('change', () => { window.report.remember(modelSel.value); warmup(modelSel.value); });
+modelSel.addEventListener('change', () => { if (!modelSel.value) return; window.report.remember(modelSel.value); warmup(modelSel.value); });
 
 $('newChat').addEventListener('click', newChat);
 

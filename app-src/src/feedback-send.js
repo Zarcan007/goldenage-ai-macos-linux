@@ -43,4 +43,17 @@ async function sendFeedback(item, { form = FORM, fetch: get = fetch, base = 'htt
   } catch { return false; }
 }
 
-module.exports = { FORM, MODES, formReady, canSend, buildBody, sendFeedback };
+// "Sorun bildir": aynı forma, sorunun başında [SORUN] yazarak gider (yeni form gerekmez).
+// Kullanıcı ne gideceğini görür ve Gönder'e kendisi basar. yazi: kullanıcının anlattığı, ek: sistem bilgisi ve hata kaydı.
+const kisiselMi = (t) => PERSONAL_DATA.test(String(t || ''));
+async function sendProblem({ yazi, ek, model, version }, { form = FORM, fetch: get = fetch, base = 'https://docs.google.com' } = {}) {
+  if (!formReady(form) || typeof yazi !== 'string' || yazi.trim().length < 5 || kisiselMi(yazi)) return false;
+  try {
+    const r = await get(`${base}/forms/d/e/${form.id}/formResponse`, {
+      method: 'POST', body: buildBody({ rating: 'down', question: `[SORUN] ${yazi.trim()}`, answer: ek, model, version }, form), credentials: 'omit', signal: AbortSignal.timeout(10000),
+    });
+    return r.ok;
+  } catch { return false; }
+}
+
+module.exports = { sendProblem, kisiselMi, FORM, MODES, formReady, canSend, buildBody, sendFeedback };

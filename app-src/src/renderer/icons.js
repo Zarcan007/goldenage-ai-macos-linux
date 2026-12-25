@@ -1,3 +1,6 @@
+// Arayüzdeki beklenmeyen hatalar hata kaydına yazılır (bu dosya ilk yüklenen betik; bkz. hata-kaydi.js)
+window.addEventListener('error', (e) => window.api?.logError({ message: e.message, stack: e.error?.stack }));
+window.addEventListener('unhandledrejection', (e) => window.api?.logError({ message: e.reason?.message || String(e.reason), stack: e.reason?.stack }));
 // Arayüz simgeleri: emoji yerine tek tip, ince çizgili simgeler (Safa, 2026-12-17: "emojiler yapay zekâ belirtisi").
 // Hepsi 24x24, çizgi rengi yazı rengini izler (currentColor), dolgu yok. style.css: .ic
 // Kullanım:

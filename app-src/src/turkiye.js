@@ -313,6 +313,7 @@ const YAZMA = /\b(yaz|yazar misin|yazsana|(hikaye|masal)\w* anlat\w*|cevir\w*|in
 // Devam sorusu: "Ankara hakkında konuşalım" → "Nüfusu ne kadar?" Özne yoksa önceki mesajdaki il, dağ, göl ya da nehir alınır.
 const DEVAM = /^(peki |ya )*(nufusu|plakasi|plaka kodu|ilceleri|kac ilcesi|yuz ?olcumu|telefon kodu|nesi meshur|neyi meshur|hangi bolgede|uzunlugu|derinligi|yuksekligi|kac metre|nereye dokul\w*|hangi denize dokul\w*|nereden dog\w*|hangi illerden gec\w*|rakimi|meshur (yemek|tatli)\w*)\b/;
 function turkiyeCevap(text, onceki) {
+  text = String(text || '').replace(/(harf|şapka|kıyafet) [iİıI]nk[ıi]l[aâ][bp]\S*/gi, '$1 Devrimi'); // 'Harf İnkılabı' = Harf Devrimi
   const r = tekCevap(text);
   if (r || !onceki || String(onceki).length > 160 || !DEVAM.test(sade(String(text || '')))) return r;
   if (!yukle()) return null;

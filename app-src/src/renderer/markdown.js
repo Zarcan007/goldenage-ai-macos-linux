@@ -94,7 +94,8 @@
         i++; // kapanış ```
         out.push(
           `<div class="codeblock"><div class="codehead"><span>${escapeHtml(lang || 'kod')}</span>` +
-          `<button class="copy" type="button">Kopyala</button></div>` +
+          `<span class="codebtns"><button class="savecode" type="button" data-lang="${escapeHtml(lang)}" title="Doğru uzantıyla dosyaya kaydet">Kaydet</button>` +
+          `<button class="copy" type="button">Kopyala</button></span></div>` +
           `<pre><code>${colorCode(code.join('\n'), lang)}</code></pre></div>`
         );
         continue;

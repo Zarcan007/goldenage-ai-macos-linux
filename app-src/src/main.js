@@ -4,6 +4,9 @@ const { app, BrowserWindow, ipcMain, dialog, nativeImage, net, shell } = require
 const path = require('path');
 const crypto = require('crypto');
 const fs = require('fs/promises');
+const os = require('os');
+const hataKaydi = require('./hata-kaydi');
+const { dosyaAdi } = require('./kod-kaydet');
 const { detectHardware, freeDiskGB } = require('./hardware');
 const { buildReport, bestGpu } = require('./models-catalog');
 const { LlamaEngine } = require('./llama-engine');
@@ -69,6 +72,14 @@ function getEngine() {
   return engine;
 }
 
+// Hata kaydı: sadece bu bilgisayarda (bkz. hata-kaydi.js). Beklenmeyen hatada uygulama kapanmaz, kayıt tutulur.
+hataKaydi.kur(app.getPath('userData'));
+const hataYaz = (kaynak, err) => hataKaydi.yaz(kaynak, err, app.getVersion());
+process.on('uncaughtException', (err) => { console.error(err); hataYaz('ana', err); });
+process.on('unhandledRejection', (err) => { console.error(err); hataYaz('ana (söz)', err); });
+app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit' && d.reason !== 'killed') hataYaz('yardımcı süreç', `${d.type} ${d.reason} ${d.exitCode}`); });
+ipcMain.on('hata:yaz', (_e, h) => hataYaz('arayüz', { message: String(h?.message || '').slice(0, 500), stack: String(h?.stack || '').slice(0, 3000) }));
+
 let speechEngine;
 function getSpeechEngine() {
   if (!speechEngine) {
@@ -116,6 +127,14 @@ function createWindow() {
     },
   });
   win.setMenuBarVisibility(false);
+  // Arayüz çökerse pencere bembeyaz kalıyordu: kaydet ve bir kez yeniden yükle (üst üste çökerse döngüye girmesin)
+  let sonCokme = 0;
+  win.webContents.on('render-process-gone', (_e, d) => {
+    if (d.reason === 'clean-exit' || d.reason === 'killed') return;
+    hataYaz('arayüz çöktü', `${d.reason} ${d.exitCode}`);
+    if (Date.now() - sonCokme > 60000 && !win.isDestroyed()) win.reload();
+    sonCokme = Date.now();
+  });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   return win;
 }
@@ -383,7 +402,7 @@ ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = ''
     else send('chat:done', { ...result, web, alt });
   } catch (err) {
     if (controller.signal.aborted) send('chat:done', { stopped: true });
-    else send('chat:error', { message: err.message });
+    else hataYaz('sohbet', err), send('chat:error', { message: err.message });
   } finally {
     activeRequests.delete(requestId);
   }
@@ -395,6 +414,7 @@ ipcMain.handle('ai:warmup', async (_e, model) => {
     await getEngine().warmup(model);
     return { ok: true };
   } catch (err) {
+    hataYaz('model açma', err);
     return { ok: false, message: err.message };
   }
 });
@@ -653,6 +673,49 @@ ipcMain.handle('feedback:can-send', async (_e, item) => (await feedbackSettings(
 ipcMain.handle('feedback:send', async (_e, item) => {
   if ((await feedbackSettings()).mode === 'kapali') return false;
   return feedback.sendFeedback({ ...item, version: app.getVersion() }, { form: feedbackForm, ...(testForm && { base: testForm.base }) });
+});
+
+// Sorun bildir: önce ne gideceği gösterilir, kullanıcı Gönder'e basarsa forma gider ya da dosyaya kaydedilir
+async function sorunEki(kayit) {
+  const sistem = `Sürüm ${app.getVersion()} · Windows ${os.release()} · ${os.cpus()[0]?.model.trim() || '?'} · ${Math.round(os.totalmem() / 2 ** 30)} GB RAM`;
+  return `${sistem}\n${kayit ? hataKaydi.son(2500) || 'Kayıtlı hata yok.' : ''}`.trim();
+}
+const sorunYazisi = (t) => String(t || '').slice(0, 900);
+ipcMain.handle('sorun:hazirla', (_e, kayit) => sorunEki(!!kayit));
+ipcMain.handle('sorun:gonder', async (_e, { text, log, model }) => {
+  const yazi = sorunYazisi(text);
+  if (yazi.trim().length < 5) return { ok: false, message: 'Sorunu birkaç kelimeyle anlatır mısın?' };
+  if (feedback.kisiselMi(yazi)) return { ok: false, message: 'Yazında telefon ya da e-posta gibi kişisel bir bilgi var. Onu silip tekrar dene.' };
+  if ((await webMode()) === 'kapali') return { ok: false, message: 'İnternet izni kapalı olduğu için gönderilmedi. İstersen dosyaya kaydedip kendin iletebilirsin.' };
+  const ok = await feedback.sendProblem({ yazi, ek: await sorunEki(!!log), model: String(model || ''), version: app.getVersion() }, { form: feedbackForm, ...(testForm && { base: testForm.base }) });
+  return ok ? { ok: true } : { ok: false, message: 'Gönderilemedi. İnternet bağlantını kontrol et ya da dosyaya kaydet.' };
+});
+ipcMain.handle('sorun:kaydet', async (event, { text, log }) => {
+  const icerik = `Golden Age AI sorun bildirimi\n\n${sorunYazisi(text)}\n\n${await sorunEki(!!log)}\n`;
+  return dosyayaKaydet(event, { baslik: 'Sorun bildirimini kaydet', ad: 'golden-age-sorun.txt', uz: 'txt', icerik });
+});
+
+// Kod bloğunu doğru uzantıyla kaydet (bkz. kod-kaydet.js). GAAI_KAYIT_TEST: testte pencere açmadan bu klasöre yazar, kurulu uygulamada okunmaz.
+async function dosyayaKaydet(event, { baslik, ad, uz, icerik }) {
+  try {
+    let filePath = !app.isPackaged && process.env.GAAI_KAYIT_TEST ? path.join(process.env.GAAI_KAYIT_TEST, ad) : '';
+    if (!filePath) {
+      const r = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
+        title: baslik, defaultPath: path.join(app.getPath('desktop'), ad), filters: [{ name: `${uz.toUpperCase()} dosyası`, extensions: [uz] }, { name: 'Tüm dosyalar', extensions: ['*'] }],
+      });
+      if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+      filePath = r.filePath;
+    }
+    await fs.writeFile(filePath, icerik, 'utf8');
+    return { ok: true, filePath };
+  } catch (err) {
+    hataYaz('dosya kaydetme', err);
+    return { ok: false, message: 'Dosya kaydedilemedi. Başka bir klasör seçip tekrar dene.' };
+  }
+}
+ipcMain.handle('code:save', (event, { code, lang }) => {
+  const { ad, uz } = dosyaAdi(code, lang);
+  return dosyayaKaydet(event, { baslik: 'Kodu dosya olarak kaydet', ad, uz, icerik: String(code ?? '') });
 });
 
 // Beğeni verilen cevapları tek bir yazı dosyasında topla (kullanıcı arkadaşına/geliştiriciye kendisi gönderebilsin).

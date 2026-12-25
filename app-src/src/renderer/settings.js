@@ -42,6 +42,24 @@
   overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
   $('settingsReport').addEventListener('click', () => { close(); $('openReport').click(); });
+  // Sorun bildir: gidecek bilgi önce gösterilir
+  const sorun = { yazi: $('problemText'), kayit: $('problemLog'), sonuc: $('problemResult') };
+  const onizle = async () => { $('problemPreview').textContent = await window.api.problemPreview(sorun.kayit.checked); };
+  sorun.kayit.addEventListener('change', onizle);
+  $('problemSend').closest('.spane').querySelector('details').addEventListener('toggle', onizle);
+  $('problemSend').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    sorun.sonuc.textContent = 'Gönderiliyor…';
+    const r = await window.api.problemSend({ text: sorun.yazi.value, log: sorun.kayit.checked, model: document.getElementById('model').value });
+    b.disabled = false;
+    sorun.sonuc.textContent = r.ok ? '✓ Gönderildi, teşekkürler!' : r.message;
+    if (r.ok) sorun.yazi.value = '';
+  });
+  $('problemSave').addEventListener('click', async () => {
+    const r = await window.api.problemSave({ text: sorun.yazi.value, log: sorun.kayit.checked });
+    if (!r.canceled) sorun.sonuc.textContent = r.ok ? `✓ Kaydedildi: ${r.filePath}` : r.message;
+  });
   $('settingsExport').addEventListener('click', () => { close(); $('exportFeedback').click(); });
 
   // --- Görünüm: hazır temalar ---

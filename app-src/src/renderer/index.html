@@ -92,6 +92,13 @@
           <div id="feedbackPane"></div>
           <div class="srow"><div><b>Değerlendirmelerim</b><span>Beğendiğin ve beğenmediğin cevapları bir dosyaya kaydeder</span></div>
             <button type="button" id="settingsExport" class="searchbtn" data-ic="upload">Dosyaya kaydet</button></div>
+          <h3>Sorun bildir</h3>
+          <p class="privacy">Bir şey çalışmıyorsa ya da uygulama kapandıysa buraya yaz. Sen Gönder'e basmadan hiçbir şey gitmez.</p>
+          <textarea id="problemText" rows="3" maxlength="900" placeholder="Ne yapıyordun, ne oldu? (Adını, telefonunu ya da şifreni yazma)"></textarea>
+          <label class="problemlog"><input type="checkbox" id="problemLog" checked> Hata kaydını da ekle (sohbetlerin içinde yok)</label>
+          <details class="problempre"><summary>Yazınla birlikte ne gidecek?</summary><pre id="problemPreview"></pre></details>
+          <div class="webrow"><button type="button" id="problemSend" class="btn">Gönder</button><button type="button" id="problemSave" class="btn secondary">Dosyaya kaydet</button></div>
+          <p id="problemResult" class="privacy" role="status"></p>
         </section>
         <section class="spane" data-pane="bilgisayar" hidden>
           <h3>Bilgisayarım</h3>

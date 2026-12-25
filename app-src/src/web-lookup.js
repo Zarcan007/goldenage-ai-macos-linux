@@ -204,7 +204,7 @@ function findCurrencies(t) {
 // ---------- Karar: hangi soruda hangi kaynak? ----------
 
 // Bu konular için internete bakma teklif edilmez (güvenlik filtresine ek, ikinci bir önlem)
-const NO_LOOKUP = /\b(porno\w*|seks\w*|sex\w*|cinsel\w*|erotik|fetis\w*|hentai|ciplak|nude|intihar\w*|suicide|anoreksi\w*|bulimi\w*|kendine zarar|bomba\w* yap\w*|uyusturucu\w*|eroin\w*|kokain\w*|metamfetamin\w*)\b/;
+const NO_LOOKUP = /\b(porno\w*|seks(?!en)\w*|sex\w*|cinsel\w*|erotik|fetis\w*|hentai|ciplak|nude|intihar\w*|suicide|anoreksi\w*|bulimi\w*|kendine zarar|bomba\w* yap\w*|uyusturucu\w*|eroin\w*|kokain\w*|metamfetamin\w*)\b/;
 // Kişisel veri olabilecek mesaj: e-posta, uzun numara
 const PERSONAL_DATA = /@\w|\d[\d\s-]{8,}\d/;
 

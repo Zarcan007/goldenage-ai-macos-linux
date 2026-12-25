@@ -93,7 +93,7 @@ function withoutClosingOffer(text) {
   const cut = s.replace(CLOSING_OFFER, '').trimEnd();
   return cut.length >= 20 ? cut : s;
 }
-const PACK_NOTE = /(📖 Sözlük|📘 Dil bilgisi|📦 Türkiye bilgi|🔬 Fen bilgisi|🏛️ Uygarlıklar|🌍 Ülke tarihleri) paketinden/;
+const PACK_NOTE = /\p{Extended_Pictographic}\uFE0F? [\p{L} ]{3,45} paketinden/u;
 const PACK_KEEP = 400;
 
 // Mesaj günlük sohbet mi ("dün maçta 3 gol attım kanka"), yoksa bilgi, ders ya da iş mi? Emin olunmazsa sohbet sayılmaz.

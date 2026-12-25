@@ -147,17 +147,20 @@ main { flex: 1; overflow-y: auto; padding: 24px 16px; }
 .mdtable table { border-collapse: collapse; font-size: 14px; }
 .mdtable th, .mdtable td { border: 1px solid var(--border); padding: 5px 9px; text-align: left; vertical-align: top; }
 .mdtable th { background: var(--code); }
-.codeblock { margin: 10px 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+/* overflow: hidden konmamalı: başlığın (Kaydet, Kopyala) kaydırırken üstte kalmasını bozar. top: -24px, main üst boşluğu kadar */
+.codeblock { margin: 10px 0; border: 1px solid var(--border); border-radius: 10px; }
 .codehead {
+  position: sticky; top: -24px; z-index: 2; border-radius: 9px 9px 0 0; border-bottom: 1px solid var(--border);
   display: flex; justify-content: space-between; align-items: center;
   background: var(--code); color: var(--muted); font-size: 12px; padding: 5px 10px;
 }
-.codehead .copy {
+.codebtns { display: flex; gap: 6px; }
+.codehead .copy, .codehead .savecode {
   background: none; border: 1px solid var(--border); color: var(--muted);
   border-radius: 6px; padding: 2px 8px; font-size: 12px;
 }
-.codehead .copy:hover { color: var(--text); border-color: var(--gold); }
-.codeblock pre { margin: 0; padding: 12px; overflow-x: auto; background: var(--code2); }
+.codehead .copy:hover, .codehead .savecode:hover { color: var(--text); border-color: var(--gold); }
+.codeblock pre { border-radius: 0 0 9px 9px; margin: 0; padding: 12px; overflow-x: auto; background: var(--code2); }
 .codeblock pre code { background: none; padding: 0; white-space: pre; }
 
 /* --- Yazma kutusu --- */
@@ -622,3 +625,10 @@ body.busy .turn:nth-last-child(-n+2) { animation: belir .28s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .wave i, :root[data-wave="cerceve"] body .cbox, body.busy .turn { animation: none !important; }
 }
+
+/* --- Sorun bildir (0.2.1) --- */
+#problemText { width: 100%; min-height: 76px; resize: vertical; box-sizing: border-box; }
+.problemlog { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 13.5px; }
+.problempre { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+.problempre summary { cursor: pointer; }
+.problempre pre { white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow: auto; background: var(--code2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }

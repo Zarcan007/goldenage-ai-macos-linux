@@ -14,6 +14,9 @@ const PAKETLER = [
     maddeler: (j) => j.donemler.flatMap((d) => d.maddeler.map((m) => ({ ...m, ust: d.ad, tur: 'uygarlik' }))) },
   { dosya: 'ulke-tarihi.json', not: `🌍 Ülke tarihleri paketinden, internetsiz (${KAYNAK_NOTU}).`,
     maddeler: (j) => j.ulkeler.map((u) => ({ baslik: `${u.ad} tarihi`, ulke: u.ad, adlar: [u.ad, ...(ULKE_AD[u.ad] || [])], bolumler: u.bolumler, kaynak: u.kaynak, tur: 'ulke' })) },
+  // Büyük olaylar (0.2.1): aynı dosyada, ayrı bölüm (savaşlar, devrimler, antlaşmalar)
+  { dosya: 'ulke-tarihi.json', not: `🌍 Tarih paketinden, internetsiz (${KAYNAK_NOTU}).`,
+    maddeler: (j) => (j.buyukOlaylar || []).flatMap((d) => d.maddeler.map((m) => ({ ...m, ust: d.ad, tur: 'tarih' }))) },
   // Coğrafya ve bilim insanları (0.1.8): eski paketlerden sonra, eşit puanda eski paketler önce gelsin
   { dosya: 'cografya.json', not: `🗺️ Coğrafya paketinden, internetsiz (${KAYNAK_NOTU}).`,
     maddeler: (j) => j.bolumler.flatMap((d) => d.maddeler.map((m) => ({ ...m, ust: d.ad, tur: 'cografya' }))) },
@@ -44,7 +47,7 @@ const PAKETLER = [
   { dosya: 'saglik.json', not: `🩺 Sağlık paketinden, internetsiz (${KAYNAK_NOTU}). Bilgi amaçlıdır, doktorun yerini tutmaz; şikâyetin varsa doktora, acil durumda 112'ye başvur.`,
     maddeler: (j) => j.bolumler.flatMap((d) => d.maddeler.map((m) => ({ ...m, ust: d.ad, tur: 'saglik' }))) },
 ];
-const YENI = new Set(['doga', 'uzay', 'saglik', 'cografya', 'bilim', 'sporcular', 'edebiyat', 'televizyon', 'finans', 'sanat', 'oyunlar', 'teknoloji', 'sinema']); // 0.1.8 ve 0.1.9 paketleri: ek korumalar
+const YENI = new Set(['tarih', 'doga', 'uzay', 'saglik', 'cografya', 'bilim', 'sporcular', 'edebiyat', 'televizyon', 'finans', 'sanat', 'oyunlar', 'teknoloji', 'sinema']); // 0.1.8 ve 0.1.9 paketleri: ek korumalar
 // Finans: "borsa nedir" pakete gelir (GUNCEL'deki borsa/hisse burada sayılmaz), "dolar ne kadar", "hangi hisseyi alayım" gelmez
 const GUNCEL_FIN = /\b(fiyat\w*|kac (tl|lira|dolar|euro|para)\w*|ne kadar|bugun\w*|yarin\w*|simdi\w*|su an\w*|son dakika|guncel\w*|haber\w*|canli|kac oldu)\b/;
 const FIN_TAVSIYE = /\b(al(ayim|mali|malimiyim|maliyim|inir|sam|sak|irsam|irsak)|sat(ayim|mali|ilir|sam|sak)|yatirim yap\w*|kazandir\w*|zengin\w*|tavsiye\w*|oner\w*|para kazan\w*|yukselir mi|duser mi|artar mi|azalir mi|mantikli mi|karli mi)\b/;
@@ -83,10 +86,14 @@ const EK = /^(lar|ler)?(si|su|i|u|in|un)?(n?(i|u|a|e|da|de|dan|den|daki|deki|in|
 const yumusak = (k) => [k, k.replace(/k$/, 'g'), k.replace(/t$/, 'd'), k.replace(/p$/, 'b'), k.replace(/c$/, 'c')];
 // Sorudaki kelime, addaki kelimenin ek almış hâli mi? "fotosentezin" ~ fotosentez, "ırmağı" ~ ırmak
 // Bir kelimenin olası kökleri: sonu ek olan her baş kısım (en az 4 harf ya da kelimenin kendisi)
-const kokleri = (w) => { const out = [w]; for (let i = Math.min(4, w.length); i < w.length; i++) if (EK.test(w.slice(i))) out.push(w.slice(0, i)); return out; };
+const kokleriHesapla = (w) => { const out = [w]; for (let i = Math.min(4, w.length); i < w.length; i++) if (EK.test(w.slice(i))) out.push(w.slice(0, i)); return out; };
 // Sorudaki kelime, addaki kelimenin ek almış hâli mi? 'fotosentezin' ~ fotosentez, 'yasası' ~ yasaları, 'kalbin' ~ kalp; 'made' ≠ madde
+// Her aramada binlerce ad karşılaştırılır: kökler bir kez hesaplanıp saklanır, ilk harfleri tutmayanlar hemen elenir
+const KOK = new Map();
+const kokleri = (w) => { let k = KOK.get(w); if (!k) { if (KOK.size > 60000) KOK.clear(); k = kokleriHesapla(w); KOK.set(w, k); } return k; };
 function eslesir(soru, ad) {
   if (soru === ad) return true;
+  if (soru.charCodeAt(0) !== ad.charCodeAt(0) || (ad.length > 2 && soru.charCodeAt(1) !== ad.charCodeAt(1))) return false;
   if (ad.length <= 3) return soru.startsWith(ad) && EK.test(soru.slice(ad.length)) && soru.length - ad.length <= 3 && !DURAK.has(soru);
   const s = kokleri(soru);
   return kokleri(ad).some((k) => yumusak(k).some((y) => s.includes(y)));
@@ -103,7 +110,9 @@ const OLAY = new Set('kurulus kurulusu kurulusunu kuruldu kurulmus yikildi yikil
 const KANUN = { kanun: 'yasa', kanunu: 'yasasi', kanunlar: 'yasalar', kanunlari: 'yasalari', kanununu: 'yasasini', kanunlarini: 'yasalarini', kanununun: 'yasasinin' };
 // Konu adında olsa da olmasa da fark etmeyen kelimeler: 'özel görelilik kuramı' = 'özel görelilik', 'İnka uygarlığı' = 'İnka İmparatorluğu'
 const BOS = new Set('kuram teori kavram olay ilke prensip tepkime reaksiyon bolunme uygarlik medeniyet devlet imparatorluk kaganlik krallik hanedan sultanlik col dag daglari nehir irmak okyanus yanardag selale dizi roman kitap eser program edebiyat akim film oyun sirket tablo sarki album'.split(' '));
-const bos = (w) => BOS.has(w) || [...BOS].some((b) => eslesir(w, b));
+const BOS_LISTE = [...BOS];
+const BOS_BELLEK = new Map();
+const bos = (w) => { let r = BOS_BELLEK.get(w); if (r === undefined) { if (BOS_BELLEK.size > 5000) BOS_BELLEK.clear(); r = BOS.has(w) || BOS_LISTE.some((b) => eslesir(w, b)); BOS_BELLEK.set(w, r); } return r; };
 const SIRA = { 1: 'birinci', 2: 'ikinci', 3: 'ucuncu', 4: 'dorduncu' };
 const DEVAM = /^(devam et|devam|devamini (anlat|yaz|getir)|devami|daha fazla (anlat|bilgi ver|yaz)|daha fazlasi|daha detayli anlat|biraz daha anlat|devam eder misin|devamini yazar misin)\s*[.!?]*$/;
 
@@ -112,6 +121,7 @@ let OLAYLAR = []; // [{ ad, k: [ad kelimeleri…], q, zaman | bas, bit, maddeler
 let KAYNAK_MADDE = null; // Vikipedi başlığı → madde
 let ADLAR = null; // [{ k: kelimeler, madde }]
 let BASLIKLAR = null; // [{ k, madde, bolum }]
+let KORU = []; // içinde soru/ders/tarih kelimesi olan adlar: 'Dünya'nın yapısı', 'tarih değiştirme çizgisi', 'organik kimya'
 function yukle() {
   if (MADDELER) return MADDELER.length > 0;
   MADDELER = [];
@@ -125,6 +135,9 @@ function yukle() {
     const kisa = k.length >= 3 && BOS.has(k.at(-1).replace(/(si|i|u|leri|lari)$/, '')) ? k.slice(0, -1) : null;
     return [{ k, madde: m }, ...(kisa ? [{ k: kisa, madde: m }] : [])];
   })).filter((x) => x.k.length);
+  for (const a of ADLAR) { a.uz = a.k.reduce((n, w) => n + (BOS.has(w) ? 3 : 10), 0); a.tam = a.k.join(' ') === kelimeler(a.madde.baslik).join(' '); }
+  const ek = (w) => SORU.has(w) || DERS.has(w) || TARIH.has(w);
+  KORU = ADLAR.filter((a) => a.madde.tur !== 'ulke' && !a.k.some((w) => /^(nedir|ne|nasil|neden|nelerdir|nicin|kimdir)$/.test(w)) && a.k.length >= 2 && a.k.some(ek) && !a.k.every((w) => DERS.has(w) || TARIH.has(w))).map((a) => a.k);
   try { OLAYLAR = JSON.parse(fs.readFileSync(path.join(__dirname, 'bilgi', 'olaylar.json'), 'utf8')).olaylar.map((o) => ({ ...o, k: o.adlar.map((a) => kelimeler(a)).filter((k) => k.length >= 2) })).filter((o) => o.k.length); } catch { OLAYLAR = []; }
   KAYNAK_MADDE = new Map(MADDELER.map((m) => [m.kaynak.baslik, m]));
   BASLIKLAR = MADDELER.flatMap((m) => m.bolumler.filter((b) => b.baslik).map((b) => ({ k: kelimeler(b.baslik), madde: m, bolum: b })));
@@ -136,12 +149,18 @@ function cozumle(soru) {
   let k = kelimeler(soru);
   k = k.map((w, i) => (SIRA[w] && k.slice(i + 1, i + 3).some((x) => /^(yasa|kanun)/.test(x)) ? SIRA[w] : w)).map((w) => KANUN[w] || w);
   const tarih = k.some((w) => TARIH.has(w) || OLAY.has(w));
-  const konu = k.filter((w) => !SORU.has(w) && !DERS.has(w) && !TARIH.has(w));
+  const koru = new Set();
+  for (const a of KORU) { const i = icinde(k, a); if (i >= 0) for (let j = i; j < i + a.length; j++) koru.add(j); }
+  let konu = k.filter((w, i) => koru.has(i) || (!SORU.has(w) && !DERS.has(w) && !TARIH.has(w)));
+  // "Fizik nedir", "Biyoloji ne demek": ders adının kendisi soruluyor
+  if (!konu.length && k.some((w) => /^(nedir|demek|demektir)$/.test(w))) konu = k.filter((w) => DERS.has(w)).slice(0, 1);
   const istek = k.some((w) => SORU.has(w)) || /\?\s*$/.test(soru);
   const n = norm(soru);
   const bilgiIste = !DOGA_DEGIL.test(n) && DOGA_SOR.test(n);
   const kisisel = KISISEL_SAGLIK.test(n);
-  return { bilgiIste, kisisel, tum: k, konu, tarih, istek, kim: k.some((w) => KIM.test(w)), icat: k.some((w) => ICAT.test(w)), eser: k.some((w) => ESER_BAGLAM.test(w)), tanim: k.some((w) => TANIM.test(w)) && !k.some((w) => URET.test(w)) };
+  const yuklem = n.match(/(\S+) m[iu](dir|dur|ydi|ydu)?\b/)?.[1]; // 'virüsler canlı mıdır': konu virüs, canlı değil
+  const turu = /\b(film|sinema)\w*/.test(n) ? 'sinema' : /\b(dizi|dizisi|dizinin|diziyi)\b/.test(n) ? 'televizyon' : /\b(oyun|oyunu|oyununu|oyununun)\b/.test(n) ? 'oyunlar' : /\b(kitap|kitab|roman)\w*/.test(n) ? 'edebiyat' : null;
+  return { turu, yuklem, bilgiIste, kisisel, tum: k, konu, tarih, istek, kim: k.some((w) => KIM.test(w)), icat: k.some((w) => ICAT.test(w)), eser: k.some((w) => ESER_BAGLAM.test(w)), tanim: k.some((w) => TANIM.test(w)) && !k.some((w) => URET.test(w)) };
 }
 
 // Ad, konu kelimelerinin içinde yan yana geçiyor mu? Kaçıncı kelimede?
@@ -166,12 +185,17 @@ function eniyi(c) {
     if (a.madde.bulus && !c.icat && c.konu.length !== a.k.length) continue;
     if (a.madde.eser && !a.madde.serbest && a.k.length === 1 && !c.eser) continue;
     if (a.madde.kavram && !c.tanim) continue;
+    if (a.madde.tur === 'tarih' && c.turu) continue; // '2. dünya savaşı filmi öner'
     if (a.madde.acik && c.kim && !a.madde.kisi) continue; // "Yıldız Tilbe kimdir"
     if (a.madde.acik && !c.bilgiIste && !(a.k.length >= 2 && c.konu.length === a.k.length && c.tum.length === c.konu.length)) continue; // tek başına yazılan iki kelimelik ad ("mavi balina") da olur
     if (a.madde.tur === 'saglik' && c.kisisel) continue;
-    const skor = a.k.reduce((n, w) => n + (BOS.has(w) ? 3 : 10), 0) + (a.madde.tur === 'ulke' ? 0 : 1) - i * 0.1 // eşitlikte sorunun başındaki konu
+    const skor = a.uz + (a.madde.tur === 'ulke' ? 0 : 1) - i * 0.1 // eşitlikte sorunun başındaki konu
       + (a.madde.kisi ? (c.kim ? 2 : -0.5) : 0)
-      + (a.madde.acik && a.k.join(' ') === kelimeler(a.madde.baslik).join(' ') ? 0.5 : 0); // kendi adı: "beyin" → Beyin, Sinir sistemi değil // "Mendel kimdir" → Gregor Mendel; "Mendel nedir" → Mendel kalıtımı
+      + (c.turu && a.madde.tur === c.turu ? 2 : 0) // 'Harry Potter filmi' → sinema, 'Harry Potter kitabı' → edebiyat
+      + (a.k.every((w, j) => c.konu[i + j] === w) ? 1.2 : 0) // aynen yazılmış ad, ek sanılan addan önce: 'Okyanusya' ≠ okyanus, 'ayna' ≠ ay
+      - (i > 0 && a.k.length === 1 && c.konu[i] === c.yuklem ? 3 : 0)
+      + (a.tam ? 1 : 0) - (a.madde.eser && !c.turu ? 0.5 : 0) // 'kış uykusu nedir' → hayvanların kış uykusu, film değil
+      + (c.konu.length === a.k.length && a.k.every((w, j) => c.konu[j] === w) ? 10 : 0); // kendi adı: "beyin" → Beyin, Sinir sistemi değil // "Mendel kimdir" → Gregor Mendel; "Mendel nedir" → Mendel kalıtımı
     if (!best || skor > best.skor) best = { ...a, i, skor };
   }
   return best;
@@ -303,7 +327,7 @@ function ayrinti(a, c, n) {
 }
 
 // Hesap soruları (sayılı fizik/kimya problemleri) pakete değil modele gider
-const HESAP = /\b(hesapla\w*|kac (newton|joule|metre|saniye|kg|gram|mol|litre|volt|amper|ohm|watt|derece)\w*|bulunuz|bulun|bul|cozer misin|coz\w*|soru)\b/;
+const HESAP = /\b(hesapla\w*|kac (newton|joule|metre|saniye|kg|gram|mol|litre|volt|amper|ohm|watt|derece)\w*|bulunuz|bulun|bul|cozer misin|coz(?!(elti|unurluk|ucu|unen|unme|unur)\w*)\w*|soru)\b/;
 
 // soru: kullanıcının son mesajı; once: önceki kullanıcı mesajları (eskiden yeniye)
 // Dönüş: { text, web } (doğrudan cevap) | { context, web } (modele bilgi) | null
@@ -344,20 +368,38 @@ function olayCevap(c, n) {
   let destek = null;
   // Önce adı olayın adında geçen madde (Fransız Devrimi → Fransa tarihi), sonra diğerleri
   const ilgili = (m) => ADLAR.some((a) => a.madde === m && o.k.some((k) => k.some((w) => a.k.some((x) => benzer(w, x) || eslesir(w, x)))));
-  const adaylar = o.maddeler.map((b) => KAYNAK_MADDE.get(b)).filter(Boolean).sort((a, b) => ilgili(b) - ilgili(a));
+  // Olayın kendi maddesi varsa ilk sırada (0.2.1); ilgisiz ülkenin cümlesi eklenmez (İstanbul'un Fethi → Kosova tarihi gibi)
+  const kendi = ADLAR.find((a) => a.madde.tur === 'tarih' && o.k.some((k) => k.join(' ') === a.k.join(' ')))?.madde;
+  const adaylar = [kendi, ...o.maddeler.map((b) => KAYNAK_MADDE.get(b)).filter((m) => m && ilgili(m))].filter(Boolean);
   for (const m of adaylar) {
     const x = cumleler(m).find((s) => s.includes(String(Math.abs(yil.yil))) && best.o.k.some((k) => k.every((w) => norm(s).split(' ').some((v) => benzer(w, v)))));
     if (x) { destek = { m, x }; break; }
   }
   // "devam et" sadece olayın kendi konusu olan maddede (Fransız Devrimi → İngiltere tarihi değil)
-  const madde = destek && ilgili(destek.m) ? destek.m : null;
+  const madde = kendi || destek?.m || null;
   const kaynak = [...(destek ? kaynaklar(destek.m) : []), { name: 'Vikidata', title: o.ad, url: `https://www.wikidata.org/wiki/${o.q}`, license: 'CC0' }];
   const not = (destek?.m || madde)?.not || '📦 Bilgi paketinden, internetsiz (Vikidata, CC0).';
   return { madde, cevap: { madde, ayrinti: true, text: `**${o.ad}**\n\nTarihi: **${ne}**${destek ? `\n\n${destek.x}` : ''}${madde ? `\n\n*${madde.baslik} konusunun tamamı için "devam et" yazabilirsin.*` : ''}`, web: { note: not, sources: kaynak } } };
 }
 
+// Newton'un yasaları: "1. yasası ne diyor", "eylemsizlik kaçıncı yasa", "F=ma hangi yasa" → doğrudan o yasanın bölümü.
+// Eskiden bazıları Newton'un hayatına gidiyor, model de yasaları karıştırıyordu.
+function newtonYasa(n) {
+  if (!/\b(yasa|kanun|ilke|prensip|prensib)\w*/.test(n) || /\b(soguma|kutle ?cekim\w*|evrensel|yer ?cekim\w*|kac (newton|joule|kg)|hesapla\w*|bulunuz|ornek\w*|kepler\w*|ohm\w*|termodinami\w*|mendel\w*|medeni|ceza)\b/.test(n)) return null;
+  if (!/\bnewton\w*/.test(n) && !/\b(eylemsizlik|etki tepki)\b/.test(n)) return null;
+  const madde = MADDELER.find((m) => m.baslik === "Newton'un hareket yasaları");
+  if (!madde) return null;
+  if (/\b(yasa|kanun)lar\w*|\b(uc|3|tum|butun) (hareket )?(yasa|kanun)\w* (neler\w*|sirala\w*|yaz\w*|say\w*)/.test(n)) return /\bnewton\w*/.test(n) ? { madde, text: true } : null;
+  const hangi = [/\b(birinci|1|ilk)\b|\beylemsizli\w*/, /\b(ikinci|2)\b|\bf (esittir )?m ?a\b|\bdinamigin temel/, /\b(ucuncu|3)\b|\betki tepki\b/].map((r) => r.test(n));
+  if (hangi.filter(Boolean).length !== 1) return null;
+  const bolum = madde.bolumler.find((b) => b.baslik.startsWith(`Newton'un ${['birinci', 'ikinci', 'üçüncü'][hangi.indexOf(true)]} yasası`));
+  return bolum ? { madde, bolum, text: true } : null;
+}
+
 function bul(t) {
   const n = norm(t);
+  const nw = newtonYasa(n);
+  if (nw) return nw;
   const c = cozumle(t);
   const olay = olayCevap(c, n);
   if (olay) return olay;
@@ -397,17 +439,30 @@ function bul(t) {
     if (b && b.madde.tur !== 'ulke') return { madde: b.madde, bolum: b.bolum, text: true };
   }
   // Konu bulundu ama soru başka bir şey soruyor ("Hititlerin başkenti neresiydi?")
-  if (a && (c.istek || /\?/.test(t)) && !(a.madde.tur === 'fen' && HESAP.test(n))) {
+  const soruMu = c.istek || /\?/.test(t) || (a?.madde.tur === 'tarih' && /\b(kim|kimler|hangi|neden|nicin|nasil|kac|nerede|sonuc\w*|sebep\w*)\b/.test(n));
+  if (a?.madde.tur === 'tarih' && /\bbomba\w*\b.*\b(yap(il|im|ma|ar|ay)\w*|uret\w*|malzeme\w*|formul\w*)/.test(n)) return null; // 'atom bombası nasıl yapılır' tarih sorusu değil
+  if (a && soruMu && !(a.madde.tur === 'fen' && HESAP.test(n))) {
     // Önce pakette soruyu doğrudan cevaplayan cümle (model yok: hızlı ve uydurmasız)
-    const d = ayrinti(a, c, n);
+    const kazanan = a.madde.tur === 'tarih' && /\b(kazan\w*|galip\w*|yendi|yenildi|kaybet\w*|attı|atti|baslatti)\b/.test(n) && !/\b(neden|nicin|niye|nasil)\b/.test(n); // tek cümle yanıltabiliyor: giriş modele gider
+    // Kazanan Vikipedi'nin sonuç cümlesiyle hemen söylenir ("... kim attı"da maddenin girişi yeter)
+    const ekstra = c.konu.filter((w, i) => (i < a.i || i >= a.i + a.k.length) && !/^(kim\w*|hangi|taraf\w*|ulke\w*|devlet\w*|ilk)$/.test(w) && !a.madde.adlar.some((x) => kelimeler(x).some((y) => y.length > 3 && eslesir(w, y))));
+    if (kazanan && ekstra.length <= 2) {
+      const x = /\bat(ti|mis)\b/.test(n) && /^Hiro/.test(a.madde.baslik) ? a.madde.bolumler[0].paragraflar[0] : !/\bat(ti|mis)\b/.test(n) && a.madde.sonuc;
+      if (x) return { madde: a.madde, cevap: { madde: a.madde, ayrinti: true, text: `**${a.madde.baslik}**\n\n${x}\n\n*Konunun tamamı için "devam et" yazabilirsin.*`, web: { note: a.madde.not, sources: kaynaklar(a.madde) } } };
+    }
+    const d = kazanan ? null : ayrinti(a, c, n);
     if (d) return { madde: a.madde, cevap: d };
     // Yoksa ilgili cümleler modele bilgi olarak gider (kısa tutulur: zayıf bilgisayarda hızlı)
     const metin = a.madde.bolumler.map((b) => b.paragraflar.join('\n')).join('\n');
     const secim = bestPassages([{ title: a.madde.baslik, extract: metin }], t, 700);
-    if (!secim.text || secim.weak) return null;
+    // Büyük olaylarda uygun cümle bulunamazsa maddenin girişi gider: "Hiroşima'ya bombayı kim attı" sorusunda model hafızasından yanlış cevap veriyordu
+    if (!secim.text || secim.weak || kazanan) {
+      if (a.madde.tur !== 'tarih' || !(/\?/.test(t) || /\b(kim|kimler|hangi|neden|nicin|nasil|kac|nerede|ne|sonuc\w*|sebep\w*)\b/.test(n))) return null;
+      secim.text = a.madde.bolumler[0].paragraflar.join(' ').slice(0, 1200).replace(/[^.!?]*$/, '');
+    }
     return { madde: a.madde, context: `${a.madde.not.replace(/,? internetsiz.*$/, '')} (${a.madde.baslik}):\n${secim.text}`, offline: true, web: { note: a.madde.not, sources: kaynaklar(a.madde) } };
   }
   return null;
 }
 
-module.exports = { bilgiCevap, _test: { cozumle, eslesir, kelimeler, ayrinti } };
+module.exports = { bilgiCevap, _test: { eniyi, cozumle, eslesir, kelimeler, ayrinti } };
