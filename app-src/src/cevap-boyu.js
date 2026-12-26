@@ -5,6 +5,8 @@ const fold = (s) => String(s || '').toLocaleLowerCase('tr').replace(/[çğıöş
 
 const KISA_ISTE = /\b(kisa|kisaca|ozet\w*|tek (cumle|kelime)\w*|(bir|iki|uc|\d+) (cumle|kelime|madde)\w*|briefly|short|in one sentence|summar\w*)\b/;
 const UZUN = /\b(kompozisyon\w*|hikaye\w*|masal\w*|makale\w*|mektup\w*|(bir )?deneme yaz\w*|detayli\w*|ayrintili\w*|uzun\w*|derinlemesine|essay|story|detailed|in detail)\b/;
+// "Trigonometriyi en baştan anlat": üç cümle geliyordu (geri bildirim, 2026-12-24)
+const BASTAN = /\b(en bastan|sifirdan|bastan sona|basindan sonuna|from scratch|from the (very )?beginning)\b/;
 // Film, kişi ve eser sorularında uzun yazdıkça uyduruyor: onlar kısa kalır
 const UYDURUR = /\b(film\w*|dizi\w*|roman\w*|kitab\w*|kitap\w*|sarki\w*|kimdir|kimdi|kim|biyografi\w*|hayatini|movie|book|song|who)\b/;
 const ANLAT = /\b(nasil|neden\w*|niye|nicin|nedir|ne demek|ne ise yarar|fark\w*|acikla\w*|anlat\w*|ogret\w*|karsilastir\w*|sebep\w*|ozellik\w*|ogren\w*|devam( et)?|how|why|what (is|are|does)|explain|difference|compare|continue)\b/;
@@ -21,6 +23,7 @@ function cevapBoyu(text) {
   if (/\bnasil (yazilir|yazarim|yazmaliyim|hazirlan\w*)\b/.test(t)) return 'orta'; // "kompozisyon girişi nasıl yazılır" kompozisyon isteği değil
   if (UZUN.test(t) && !/\bfilm\w*|\bdizi\w*/.test(t)) return 'uzun';
   if (UYDURUR.test(t)) return 'kisa';
+  if (BASTAN.test(t) && /\b(anlat|acikla|ogret|explain|teach)\w*/.test(t)) return 'uzun';
   if (!ANLAT.test(t)) return 'kisa';
   return TANIM.test(t) && !NASIL.test(t) ? 'tanim' : 'orta';
 }

@@ -111,10 +111,10 @@ function recommendChatModel(hw, installed = []) {
   if (fitsDisk(moe) && (pick ? hw.ramGB >= 32 && pick.sizeGB < 9 : hw.ramGB >= 30)) { pick = moe; onGpu = false; }
   if (!pick) {
     // Sadece işlemci: modelin RAM'in en fazla beşte biri kadar olması akıcı kalması için gerekli
-    // Türkçesi en iyi olan Gemma 4 (ölçüm: 2026-12-20): 16 GB RAM'de E4B, 7 GB ve üstünde E2B. Daha azında Qwen3 1.7B, o da sığmazsa 0.6B.
+    // Türkçesi en iyi olan Gemma 4 (ölçüm: 2026-12-20): 10 GB'tan fazla RAM'de E4B (ölçüm: 4,2 GB kullanıyor), 7 GB ve üstünde E2B. Daha azında Qwen3 1.7B, o da sığmazsa 0.6B.
     const e4b = byId('gemma4:e4b');
     const e2b = byId('gemma4:e2b');
-    pick = (hw.ramGB >= 15 && fitsDisk(e4b) && e4b) || (needRamGB(e2b) <= hw.ramGB && fitsDisk(e2b) && e2b) || CHAT_MODELS[0];
+    pick = (hw.ramGB >= 10 && fitsDisk(e4b) && e4b) || (needRamGB(e2b) <= hw.ramGB && fitsDisk(e2b) && e2b) || CHAT_MODELS[0];
     // 0.6B çok sık yanılıyor (okul bilgisayarı denemesi, Aralık 2026): 1.7B belleğe sığıyorsa (yaklaşık 4,6 GB RAM) onu öner.
     // Biraz daha yavaş çalışır ama cevaplar belirgin şekilde daha doğru.
     const temel = CHAT_MODELS[1];

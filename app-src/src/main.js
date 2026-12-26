@@ -18,7 +18,8 @@ const { checkImage, looksBlank, CHECK_SIZE } = require('./image-check');
 const { buildTranslateRequest, cleanTranslation, isKnowledgeQuestion } = require('./chat-settings');
 const { setupUpdater } = require('./updater');
 const { sourceFollow, findTopic, packForTopic, needsTopic } = require('./konu');
-const { linkFollow, siteSearch, isSearchUrl, googleLink } = require('./site-search');
+const { linkFollow, siteSearch, isSearchUrl, googleLink, haritaLink, modelBilemedi } = require('./site-search');
+const { adresBul, adresLink, bilinenSite, isOpenableUrl } = require('./site-adres');
 const { turkiyeCevap } = require('./turkiye');
 const { bilgiCevap } = require('./bilgi');
 const { elementCevap } = require('./elementler');
@@ -175,7 +176,7 @@ ipcMain.handle('web:set-mode', async (_e, mode) => {
   return webMode();
 });
 // Kaynak sayfasını kullanıcının tarayıcısında aç (sadece bilinen kaynakların adresleri)
-ipcMain.handle('web:open', (_e, url) => { if (isAllowedUrl(url) || isSearchUrl(url)) return shell.openExternal(url); });
+ipcMain.handle('web:open', (_e, url) => { if (isAllowedUrl(url) || isSearchUrl(url) || isOpenableUrl(url)) return shell.openExternal(url); });
 
 // İzin kartının cevabını bekleyen istekler: requestId → cevap fonksiyonu
 const pendingAsks = new Map();
@@ -259,7 +260,10 @@ ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = ''
     if (safety?.mode === 'replace') {
       send('chat:chunk', { text: safety.text });
       // Maç skoru sorusu: kullanıcı kendi tarayıcısında bakabilsin
-      const web = safety.reason === 'mac' ? { sources: [], links: [googleLink(last.content)] } : undefined;
+      // Site adresi: sayfaya giremiyoruz ama kullanıcı açabilsin ("şu siteye bak" denirse adres önceki mesajdadır)
+      const adres = safety.reason === 'baglanti' ? [last.content, ...safetyOpts.earlier.slice(-4).reverse()].map(adresBul).find(Boolean) : null;
+      const links = safety.reason === 'mac' ? [googleLink(last.content)] : adres ? (adres.url ? [adresLink(adres)] : null) : safety.reason === 'baglanti' ? bilinenSite(last.content)?.links : null;
+      const web = links ? { sources: [], links } : undefined;
       send('chat:done', { fixed: safety.reason, web });
       return;
     }
@@ -333,6 +337,13 @@ ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = ''
       send('chat:done', { ...result, ...(b && { web: b.web }) });
       return;
     }
+    // "Instagram aç", "Trendyol'da kulaklık ara": paketlerden önce (paket şirketi anlatıyordu)
+    const site = rules && !again ? bilinenSite(last.content) && siteSearch(last.content) : null;
+    if (site) {
+      send('chat:chunk', { text: site.text });
+      send('chat:done', { direct: true, web: { sources: [], links: site.links }, alt: ALT_MODEL });
+      return;
+    }
     const dict = !rules ? null : sozlukCevap(last.content) || gramerCevap(last.content);
     if (dict) {
       send('chat:chunk', { text: dict.text });
@@ -340,7 +351,7 @@ ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = ''
       return;
     }
     const own = !rules ? null : planLookup(messages);
-    const ownSource = own && (own.ask || own.kind !== 'viki');
+    const ownSource = own && (own.ask || !['viki', 'yer'].includes(own.kind)); // "Topkapı Sarayı nerede": önce paketler, yoksa harita
     // Fen, ülke tarihleri, uygarlıklar paketleri (bkz. bilgi.js): tanım/anlatım sorusuysa doğrudan paketteki metin,
     // daha ayrıntılı bir soruysa ilgili cümleler modele bilgi olarak verilir (internete gerek kalmaz)
     const bilgi = !rules || ownSource ? null : bilgiCevap(last.content, messages.slice(0, -1).filter((m) => m.role === 'user').map((m) => m.content));
@@ -379,19 +390,20 @@ ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = ''
     const alt = found?.weak || (found?.note && !found.text && !found.sources?.length && !found.offline) ? ALT_WEB : undefined;
     if (found?.weak) found = null;
     if (controller.signal.aborted) { send('chat:done', { stopped: true }); return; }
-    const web = found && (found.sources || found.note)
+    const web = found && (found.sources || found.note || found.ara || found.harita)
       ? { sources: found.sources || [], note: found.note || '', page: found.page || '', host: found.host || '',
-        links: found.note && !found.offline ? [googleLink(last.content)] : [] } : undefined; // internetsiz ya da bulunamadıysa: kendin kontrol et
+        links: found.harita ? [haritaLink(found.harita)] : found.ara || (found.note && !found.offline) ? [googleLink(last.content)] : [] } : undefined; // internetsiz ya da bulunamadıysa: kendin kontrol et
     if (found?.text) {
       send('chat:chunk', { text: found.text });
       // Kur, hava, tatil cevabı ya da "Hangi şehir?" sorusu: yanlış anlaşıldıysa yapay zekâ cevaplayabilsin
       send('chat:done', { direct: true, web, alt: ALT_MODEL });
       return;
     }
+    let yazilan = '';
     const result = await engine.chat(model, messages, {
       web: found, voice,
       signal: controller.signal,
-      onChunk: (text) => send('chat:chunk', { text }),
+      onChunk: (text) => { yazilan += text; send('chat:chunk', { text }); },
     });
     // Kriz ihtimali varsa (ama emin değilsek) cevabın sonuna yardım hattı notu
     if (safety?.mode === 'append' && !result.stopped) send('chat:chunk', { text: safety.text });
@@ -399,7 +411,10 @@ ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = ''
     // Küçük model yanlış bilgiyi de kendinden emin yazar (ölçüm: kaynaksız bilgi sorularının ~%40'ı yanlış).
     const hafiza = !web && !safety && !result.stopped && last?.role === 'user' && (isKnowledgeQuestion(last.content) || !!needsTopic(messages, model));
     if (hafiza) send('chat:done', { ...result, web: { sources: [], note: MEMORY_NOTE, links: [googleLink(last.content)] }, alt: alt || ALT_WEB });
-    else send('chat:done', { ...result, web, alt });
+    else {
+      const ek = !safety && !result.stopped && !web?.links?.length && last?.role === 'user' ? modelBilemedi(last.content, yazilan) : null;
+      send('chat:done', { ...result, web: ek ? { sources: [], note: '', ...web, links: ek } : web, alt });
+    }
   } catch (err) {
     if (controller.signal.aborted) send('chat:done', { stopped: true });
     else hataYaz('sohbet', err), send('chat:error', { message: err.message });

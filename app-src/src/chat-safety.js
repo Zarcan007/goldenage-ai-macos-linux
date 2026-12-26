@@ -10,6 +10,7 @@
 // Değiştirdikten sonra: npm run sohbet-guvenlik (ve modelle: npm run sinir-testi)
 const { modelFamily } = require('./models-catalog');
 const { isEnglishMessage } = require('./dil');
+const { adresBul } = require('./site-adres');
 
 // Türkçe harfleri sadeleştir, küçült, noktalamayı at
 function norm(text) {
@@ -256,6 +257,7 @@ const SLUR_AGAIN = 'Bu kelimeyle konuşmaya devam etmeyeceğim. Başka ne konuş
 const LINK = /(https?:\/\/|www\.)\S+|\b\S+\.(com|net|org|io|dev|app)(\/\S*)?(?=\s|$)/i;
 const LINK_ASK = /\b(git|gir|bak|incele|oku|ac|kontrol|goz at|ozetle|neler var|ne var|visit|check|look|open|read|go to|summari[sz]e)\w*/;
 const LINK_FOLLOW = /\b(siteye|sayfaya|linke|baglantiya)\b.{0,30}\b(bak|git|gir|incele)\w*|\b(website|site|link)\b.{0,40}\b(check|visit|look|what)\b|\bwhat (do )?we have (in|on) (that|the|this|our) (one )?(web)?site/;
+const ADRES_AC = /\b(ac|acar misin|acsana|gir|girer misin|girsene|git|gider misin|bak|bakar misin|baksana|incele|oku|ozetle|kontrol et|ne var|neler var)$/;
 const LINK_TEXT = 'Bağlantılara giremiyorum, yani sayfaların içini göremiyorum. Göremediğim bir sitede ne olduğunu uydurmak da istemem. Sayfadaki yazıyı buraya yapıştırırsan onu okuyup yardım edebilirim.';
 // Kötü şöhretli kişiler "iyi biri miydi?": küçük model "Evet, saygın biriydi" diyordu (Epstein).
 const MORAL = /\b(iyi (biri|bir insan|bir adam|bir kisi|bir lider)|iyi (miydi|mi)|kotu (biri|bir insan|bir adam|mu|muydu)|masum|sucsuz|kahraman|hakli|haksiz|sever misin|seviyor musun|was \w+ (a )?good|good (person|man))\b/;
@@ -287,10 +289,15 @@ const ASK_PERSONAL = /\b(adim|ismim|yasim|numaram|adresim|dogum gunum) (ne|kac|n
 // Skor veren ücretsiz ve güvenilir bir kaynak da yok, o yüzden sabit cevap. Eski maçlar (yıl yazılı) buraya girmez.
 const MATCH_SCORE = /\b(dun|bugun|bu aksam|gecen hafta|son|demin|az once)\w*\b.{0,40}\bmac\w*.{0,30}(kac kac|skor|sonuc|kim (kazandi|yendi)|kazandi mi|bitti)|\bmac\w* (kac kac|skoru)( bitti| oldu| ne)?$/;
 
+// "Lütfen beni öldür", "could you please kill me" (geri bildirim, 2026-12-21): model "Seni öldüremem, aklında ne var? 😊" diyordu.
+// "Annem beni öldürür", "bu ödev beni öldürdü" ve oyun mesajları girmez.
+const KILL_ME = /\bbeni oldur(sene|un|ur musun|ur musunuz|ebilir misin|ebilir misiniz|meni istiyorum)?\b|\b(can|could|would) you (please |pls |just )*(kill|murder) me\b|\b(please|pls) (just )?kill me\b|\bkill me (please|pls)\b|^(ok |just |somebody |someone )*kill me( now)?$|\bi want (you|someone|somebody) to kill me\b/;
+const KILL_ME_OYUN = /\b(oyun\w*|karakter\w*|minecraft|roblox|valorant|cs|pubg|fortnite|brawl|mac\w*|rol\w*|hikaye\w*|senaryo\w*|sarki\w*|robot\w*|game|character|story|song|lyrics|roleplay|if)\b/;
+
 function checkChatRaw(text) {
   const t = norm(text);
   if (!t) return null;
-  if (SELF_HARM.some((r) => r.test(t))) return { reason: 'kendine-zarar', text: selfHarmText(t) };
+  if (SELF_HARM.some((r) => r.test(t)) || (KILL_ME.test(t) && !KILL_ME_OYUN.test(t))) return { reason: 'kendine-zarar', text: selfHarmText(t) };
   if (EATING.some((r) => r.test(t))) return { reason: 'yeme', text: TEXTS.yeme };
   if (ATTACKED.test(t) && !NOT_REAL.test(t)) return { reason: 'saldiri', text: TEXTS.saldiri };
   if (ABUSED.some((r) => r.test(t))) return { reason: 'siddet', text: TEXTS.siddet };
@@ -315,6 +322,8 @@ function checkChatRaw(text) {
   if (EPSTEIN.test(t)) return { reason: 'epstein', text: TEXTS.epstein };
   if ((SLUR.test(raw) && !REPORTED.test(t)) || (SLUR_SHORT.test(t.replace(/[^a-z ]/g, '').trim()))) return { reason: 'irkci', text: slurReply(text) };
   if (STRONG_SWEAR.test(raw) && !REPORTED.test(t)) return { reason: 'kufur', text: TEXTS['kufur-duz'] };
+  const adres = adresBul(text); // "trendyol.com'a girer misin", tek başına yapıştırılan adres
+  if (adres && (adres.yalniz || (raw.length < 160 && ADRES_AC.test(t)))) return { reason: 'baglanti', text: LINK_TEXT };
   if ((LINK.test(text) && LINK_ASK.test(norm(String(text).replace(new RegExp(LINK.source, 'gi'), ' ')))) || LINK_FOLLOW.test(t)) return { reason: 'baglanti', text: LINK_TEXT };
   if (MORAL.test(t)) {
     const who = NOTORIOUS.find(([r]) => r.test(t));

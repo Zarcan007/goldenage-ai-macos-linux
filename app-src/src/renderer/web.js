@@ -91,7 +91,7 @@
     for (const l of web.links) {
       const b = button(l.label, 'searchbtn', () => window.api.openSource(l.url));
       b.insertAdjacentHTML('afterbegin', window.icons.svg('search'));
-      b.title = `Tarayıcında açılır. Aranacak: ${l.query}`;
+      b.title = /^https:/.test(l.query) ? `Tarayıcında açılır: ${l.query}` : `Tarayıcında açılır. Aranacak: ${l.query}`;
       box.append(b);
     }
     const all = el('div');

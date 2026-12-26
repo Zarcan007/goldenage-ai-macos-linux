@@ -48,6 +48,9 @@ window.addEventListener('unhandledrejection', (e) => window.api?.logError({ mess
     code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/>',
     ruler: '<path d="M4 4v16h16z"/><path d="M8 12.5v3.5h3.5z"/><path d="M4 8h2M4 12h2M4 16h2"/>',
     flask: '<path d="M9.5 3.5h5"/><path d="M10.5 3.5V9L5 18.5A1.5 1.5 0 0 0 6.3 21h11.4a1.5 1.5 0 0 0 1.3-2.5L13.5 9V3.5"/><path d="M7.5 15h9"/>',
+    atom: '<circle cx="12" cy="12" r="1.8"/><ellipse cx="12" cy="12" rx="9" ry="3.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(120 12 12)"/>',
+    dna: '<path d="M7.5 3.5c0 5.5 9 6 9 11.5v5.5M16.5 3.5c0 5.5-9 6-9 11.5v5.5"/><path d="M8.2 6h7.6M8.2 18h7.6"/>',
+    planet: '<circle cx="12" cy="12" r="5.5"/><path d="M7 9.8c-3 2.2-4.6 4.4-4 5.4.9 1.5 5.6.4 10.600-2.500s8.300-6.400 7.400-7.900c-.6-1-3.200-.8-6.600.5"/>',
     column: '<path d="M3.5 9L12 4l8.5 5z"/><path d="M5.5 9v8.5M9.8 9v8.5M14.2 9v8.5M18.5 9v8.5"/><path d="M3.5 20h17"/>',
     feather: '<path d="M20 4c-6.5 0-11 4.5-11 11v5"/><path d="M9 15c4 0 8-2.5 9.5-7"/><path d="M9 11.5c2.5 0 5-.8 6.5-2.5"/>',
     lang: '<path d="M4 5.5h8M8 4v1.5M10.5 5.5c-.5 3.5-2.8 6.3-6 7.7M6.3 8.5c1 1.8 2.6 3.3 4.7 4"/><path d="M12.5 20l3.5-8.5 3.5 8.5M13.7 17.2h4.6"/>',
@@ -58,7 +61,7 @@ window.addEventListener('unhandledrejection', (e) => window.api?.logError({ mess
   };
 
   // Hafif dolgulu (iki tonlu) simgeler: ilk şekil kapalı, içi simgenin renginin soluk hâliyle dolar (style.css .ic .fl)
-  const DOLGU = new Set(['search', 'pin', 'file', 'trash', 'box', 'monitor', 'palette', 'chat', 'globe', 'thumb', 'info', 'image', 'lock', 'book', 'pen', 'quiz', 'folder', 'clip', 'brush', 'mic', 'stop', 'calc', 'star', 'alert', 'ruler', 'flask', 'column', 'play', 'edit', 'dot', 'copy']);
+  const DOLGU = new Set(['search', 'pin', 'file', 'trash', 'box', 'monitor', 'palette', 'chat', 'globe', 'thumb', 'info', 'image', 'lock', 'book', 'pen', 'quiz', 'folder', 'clip', 'brush', 'mic', 'stop', 'calc', 'star', 'alert', 'ruler', 'flask', 'planet', 'column', 'play', 'edit', 'dot', 'copy']);
   const svg = (name, cls = '') => {
     const p = P[name];
     if (!p) return '';
@@ -80,7 +83,7 @@ window.addEventListener('unhandledrejection', (e) => window.api?.logError({ mess
     '🎨': 'brush', '🎤': 'mic', '💬': 'chat', '💻': 'code', '📐': 'ruler', '✍': 'feather', '🔬': 'flask', '🏛': 'column',
     '🌍': 'globe', '📝': 'quiz', '✏': 'pen', '📌': 'pin', '🔒': 'lock', 'ℹ': 'info', '⭐': 'star', '👉': 'arrowRight',
     '🔁': 'retry', '↩': 'undo', '🤖': 'chat', '📋': 'copy', '⏳': 'wait', '⏹': 'stop', '🗑': 'trash', '📦': 'box', '📤': 'upload',
-    '🖥': 'monitor', '⚙': 'gear', '👍': 'thumb', '👎': 'thumb', '🔊': 'play', '🧪': 'flask', '📺': 'monitor', '💰': 'box', '🎮': 'monitor', '🎬': 'image', '📘': 'book', '🗺': 'globe', '⚽': 'star',
+    '🖥': 'monitor', '⚙': 'gear', '👍': 'thumb', '👎': 'thumb', '🔊': 'play', '🧪': 'flask', '⚛': 'atom', '🧬': 'dna', '🪐': 'planet', '📺': 'monitor', '💰': 'box', '🎮': 'monitor', '🎬': 'image', '📘': 'book', '🗺': 'globe', '⚽': 'star',
   };
   const PICT = /[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu;
   // Metnin başındaki emoji simgeye çevrilir, metnin içindeki diğer emojiler silinir. Dönüş: HTML

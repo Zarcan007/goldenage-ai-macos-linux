@@ -105,22 +105,26 @@ function packForTopic({ konu, soru }) {
 // "Kendi Türkiye paketinden baksana", "Peki Vikipedi'den bakamaz mısın?", "Neden siteden bakmıyorsun da uyduruyorsun?":
 // konu önceki sorudadır. Model "paketim yok, internete bakamam" diyordu (Safa'nın sesli denemesi, 2026-12-22).
 // Dönüş: { question, web } ya da null. web: özellikle internet/Vikipedi istendi
+const SOURCE_ASK_EN = /^(please |pls |can you |could you |just )*(have a look|take a look|look|search|check|look it up|google)( it| that)?( (on|at|in|from))?( the)? (internet|web|online|wikipedia|google|it)( please| pls)?$/;
 const SOURCE_ASK = /\b(paket\w*|vikipedi\w*|wikipedi\w*|internet\w*|google\w*|site\w*|kaynak\w*)\b.{0,30}\b(bak\w*|ara|arasana|arar|arat\w*|arastir\w*|kontrol)\b/;
 const SOURCE_WORDS = /^(paket\w*|vikipedi\w*|wikipedi\w*|internet\w*|google\w*|site\w*|kaynak\w*|bak\w*|ara\w*|kontrol|et|eder|etsene|misin|musun|mi|mu|sin|kendi|kendin\w*|turkiye|bilgi|oyun|sen|senin|ben|bana|bunlar\w*|bunu\w*|buna|bu|su|onu|ona|onlar\w*|orada\w*|boyle|oyle|tahmin\w*|yurut\w*|urut\w*|uydur\w*|yerine|neden|niye|niçin|nicin|ne|da|de|den|dan|ten|tan|nin|ki|ya|peki|dostum|kanka|abi|hadi|tamam|hayir|o|zaman|bir|kere|daha|tekrar|simdi|once|git|gir|lutfen|olarak|dogru|cevap\w*|soru\w*|az|onceki)$/;
 function sourceFollow(messages) {
   const { isKnowledgeQuestion } = require('./chat-settings');
   const { turkiyeCevap } = require('./turkiye');
-  const text = String(messages.at(-1)?.content || '').trim();
+  const { siteSearch } = require('./site-search');
+  let text = String(messages.at(-1)?.content || '').trim();
+  // "No, he plays for Real Madrid, pls have a look on internet": düzeltme + istek; istek kısmına bakılır
+  if (text.length <= 160 && /^(no|nope|wrong|hayir|yanlis)\b/.test(norm(text))) text = text.split(/[,.;!?]+/).filter((x) => x.trim()).at(-1)?.trim() || text;
   const t = norm(text);
-  if (text.length > 110 || !SOURCE_ASK.test(t) || NO_LOOKUP.test(t) || PERSONAL_DATA.test(text) || t.split(' ').filter((w) => !SOURCE_WORDS.test(w)).length > 1) return null;
+  if (text.length > 110 || (!SOURCE_ASK.test(t) && !SOURCE_ASK_EN.test(t)) || NO_LOOKUP.test(t) || PERSONAL_DATA.test(text) || !SOURCE_ASK_EN.test(t) && t.split(' ').filter((w) => !SOURCE_WORDS.test(w)).length > 1) return null;
   for (let i = messages.length - 2, kac = 0; i >= 0 && kac < 4; i--) {
     if (messages[i].role !== 'user') continue;
     kac++;
     const q = String(messages[i].content || '').trim();
     const n = norm(q);
-    if (!q || q.length > 220 || SOURCE_ASK.test(n) || NO_LOOKUP.test(n) || PERSONAL_DATA.test(q)) continue;
+    if (!q || q.length > 220 || SOURCE_ASK.test(n) || SOURCE_ASK_EN.test(n) || NO_LOOKUP.test(n) || PERSONAL_DATA.test(q)) continue;
     const plan = planLookup(messages.slice(0, i + 1)); // öncesiyle birlikte: "yarın nasıl?" sorusunun şehri kaybolmasın
-    if (!plan && !turkiyeCevap(q) && !isKnowledgeQuestion(q)) continue;
+    if (!plan && !turkiyeCevap(q) && !isKnowledgeQuestion(q) && !siteSearch(q)) continue;
     return { question: q, history: messages.slice(0, i), web: !!plan && !/\bpaket/.test(t) };
   }
   return null;

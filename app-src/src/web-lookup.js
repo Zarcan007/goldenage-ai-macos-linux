@@ -33,6 +33,9 @@ const SOURCES = {
   worldbank: { name: 'Dünya Bankası', what: 'nüfus, enflasyon, gelir', license: 'CC BY 4.0' },
   pypi: { name: 'PyPI', what: 'Python paketleri', license: '' },
   npm: { name: 'npm', what: 'JavaScript paketleri', license: '' },
+  tvmaze: { name: 'TVmaze', what: 'dizilerin bölümleri ve yayın tarihleri', license: 'CC BY-SA 4.0' },
+  osm: { name: '© OpenStreetMap katkıda bulunanlar', what: 'yerlerin adresi', license: 'ODbL' },
+  off: { name: 'Open Food Facts', what: 'paketli ürünlerin kalorisi ve içindekiler', license: 'ODbL' },
 };
 
 // Uygulama sadece bu adreslere gidebilir ve sadece bunların sayfaları tarayıcıda açılabilir
@@ -41,6 +44,7 @@ const HOSTS = new Set([
   'api.frankfurter.dev', 'frankfurter.dev', 'api.met.no', 'www.met.no', 'nagerholidays.com',
   'earthquake.usgs.gov', 'openlibrary.org', 'api.worldbank.org', 'data.worldbank.org',
   'pypi.org', 'registry.npmjs.org', 'www.npmjs.com',
+  'api.tvmaze.com', 'www.tvmaze.com', 'nominatim.openstreetmap.org', 'www.openstreetmap.org', 'search.openfoodfacts.org', 'world.openfoodfacts.org',
 ]);
 function isAllowedUrl(url) {
   try {
@@ -305,6 +309,8 @@ function earlierFilm(messages, text, t) {
   return '';
 }
 
+// Süper Lig, diziler, "nerede" soruları, ürün kalorisi (bkz. canli.js)
+const canli = require('./canli')({ norm, topicOf, overlaps, getJson, source, pageUrl, wikiUrl, num, NO_LOOKUP });
 const plan = (src, kind, query, extra = {}) => ({ source: src, sourceName: SOURCES[src].name, kind, query, ...extra });
 const ASK_CITY = 'Hangi şehir için bakayım? Şehrin adını yazman yeterli. 🌤️';
 const FORCED = /\b(internet(ten|te|e)|vikipedi\w*|wikipedia\w*|google\w*) .{0,60}\b(bak|ara|arastir|bul|ogren)\w*|\b(bak|ara|arastir|bul)\w* .{0,20}\binternet(ten|te)/;
@@ -422,6 +428,10 @@ function planLookup(messages) {
     return plan('vikipedi', 'bugun', `${dayText(now)} olayları`, { md });
   }
 
+  // Canlı kaynaklar: puan durumu, dizi bölümleri, adres, ürün kalorisi
+  const c = canli.planla(text, t);
+  if (c) return plan(...c);
+
   // Filmler ve diziler (yukarıdaki filmTopic)
   const film = filmTopic(text, t);
   if (film) return plan('vikipedi', 'viki', film, { question: text.length > 80 ? `${film} filminin konusu ne?` : text, host: 'tr.wikipedia.org', film: true });
@@ -481,6 +491,9 @@ const HOLIDAY_TR = [
 const holidayName = (n) => HOLIDAY_TR.find(([en]) => n.startsWith(en))?.[1] || n;
 
 const RUN = {
+  ...canli.RUN,
+  dizi: (p, io) => canli.RUN.dizi(p, io, RUN.viki),
+
   async kur(p, io) {
     const { from, to, amount } = p;
     const codes = [...new Set([from.code, to.code])].filter((c) => c !== 'USD');
@@ -876,7 +889,7 @@ async function runLookup(p, { fetch = globalThis.fetch, signal, retryMs = 1500 }
 // İnternete bakılamadığında (kapalı, izin yok, bağlantı yok) ne olacak?
 // Her gün değişen bilgiyi model bilemez ("1 euro = 9,54 TL" diye uyduruyordu) → sabit cevap.
 // Diğer bilgi sorularını model cevaplar, altına yanılabileceği yazılır.
-const LIVE = { kur: 'Güncel kurları', hava: 'Hava durumunu', gunes: 'Gün doğumu ve batımı saatlerini', deprem: 'Son depremleri', paket: 'Paketlerin son sürümünü' };
+const LIVE = { kur: 'Güncel kurları', hava: 'Hava durumunu', gunes: 'Gün doğumu ve batımı saatlerini', deprem: 'Son depremleri', paket: 'Paketlerin son sürümünü', puan: 'Güncel puan durumunu', dizi: 'Dizilerin bölüm ve yayın tarihlerini', yer: 'Bu yerin adresini', urun: 'Bu ürünün besin değerlerini' };
 // Kullanıcı internete izin vermediyse ya da internet kapalıysa: model kendi hafızasından cevaplar (bkz. main.js MEMORY_NOTE)
 const OFFLINE_NOTE = '⚠️ Bunu kendi hafızamdan yazdım (internete bakılmadı), yanlış olabilir. Önemli bilgileri güvenilir bir kaynaktan kontrol et.';
 const FILM_NOT_FOUND = 'Vikipedi\'de bu film ya da dizi hakkında net bir sayfa bulamadım, konusunu ya da oyuncularını uydurmak da istemiyorum. Adını tam yazarsan (örneğin "Avengers: Doomsday") tekrar bakarım.';
@@ -892,7 +905,9 @@ function offlineReply(plan, { off = false, error = '' } = {}) {
   const how = error ? `Ama ${plan.sourceName} sitesine şu an ulaşamadım (${error}). Biraz sonra tekrar dener misin?`
     : off ? 'İstersen yukarıdaki "İnternet" düğmesinden izin ver, sonra tekrar sor.'
       : 'Fikrin değişirse tekrar sor, "Bu sefer bak" düğmesine bas.';
-  return { text: `${what} internete bakmadan bilemem, uydurmak da istemiyorum. ${how}` };
+  // Bakılamadıysa hiç olmazsa kullanıcı kendisi bakabilsin: altta arama düğmesi çıkar (bkz. main.js)
+  const dugme = kind === 'yer' ? { harita: plan.query } : ['puan', 'dizi', 'urun'].includes(kind) ? { ara: true } : {};
+  return { text: `${what} internete bakmadan bilemem, uydurmak da istemiyorum. ${how}`, ...dugme };
 }
 
 module.exports = { norm, overlaps, NO_LOOKUP, PERSONAL_DATA, offlineReply, planLookup, runLookup, isAllowedUrl, SOURCES, ASK_CITY, findCity, topicOf, parseDictionary, bestPassages };
