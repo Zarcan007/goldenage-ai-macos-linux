@@ -14,6 +14,11 @@ const { CHAT_MODELS, fitsGpu } = require('./models-catalog');
 const { CONTEXT_SIZE, buildRequest, buildWarmupRequest, isLooping, makeIntroFilter } = require('./chat-settings');
 // Çince, Japonca, Korece yazı (cevabın başka dile kaydığını anlamak için)
 const CJK = /[぀-ヿ㐀-鿿가-힯＀-￯]/;
+// 4B ödev cevabında Rusçaya da kaydı ("x'in коэффициентини", 2026-12-15): Kiril harfleri de yabancı sayılır
+const CYR = /[\u0400-\u04ff]/;
+// Kayma sonrası devamda bu yazıları hiç üretemesin: llama.cpp grammar'ı (bu harfler dışındaki her şey serbest).
+// Sadece devam ederken kullanılır; sıcaklık düşük olduğu için model aynı yerde yine kayıyordu.
+const NO_FOREIGN = 'root ::= [^\\u3040-\\u30ff\\u3400-\\u9fff\\uac00-\\ud7af\\uff00-\\uffef\\u0400-\\u04ff]*';
 
 class LlamaEngine {
   constructor({ dataDir, binRoot }) {
@@ -24,6 +29,7 @@ class LlamaEngine {
     this.port = null;
     this.modelId = null;             // şu an yüklü model
     this.variant = null;             // 'cpu' veya 'vulkan'
+    this.warming = 0;                // süren ısınma sayısı (bkz. isReady)
     this.starting = null;            // motor açılırken bekleyen söz (aynı anda iki kez açılmasın)
     this.download = null;            // devam eden indirme
   }
@@ -51,6 +57,10 @@ class LlamaEngine {
   }
 
   available() { return !!this.binaryFor('cpu'); }
+
+  // Bu model yüklü ve cevap vermeye hazır mı (açılıyorsa, ısınıyorsa ya da başka model yüklüyse hayır).
+  // Isınma sürerken gelen istek sıraya giriyor: paketten cevaplanacak soru bile 15 sn bekliyordu (sesli sohbet, 2026-12-23)
+  isReady(modelId) { return !this.starting && !this.warming && !!this.proc && this.modelId === modelId; }
 
   // --- Motoru açma / kapatma ---
 
@@ -95,7 +105,7 @@ class LlamaEngine {
       '-m', modelFile,
       '--host', '127.0.0.1', '--port', String(port),
       '-c', String(CONTEXT_SIZE),
-      '--jinja',            // modelin kendi sohbet şablonu (Qwen3 düşünme ayarı için gerekli)
+      '--jinja',            // modelin kendi sohbet şablonu (düşünme ayarı için gerekli)
       '--no-webui',
       '-ngl', variant === 'vulkan' ? '99' : '0', // modelin ne kadarı ekran kartına konsun
     ];
@@ -150,8 +160,11 @@ class LlamaEngine {
 
   // Seçili modeli ve sistem mesajını önceden belleğe alır: ilk soruda beklenmez
   async warmup(modelId) {
-    await this.ensureServer(modelId);
-    for (const body of buildWarmupRequest()) await this.#post(body);
+    this.warming++;
+    try {
+      await this.ensureServer(modelId);
+      for (const body of buildWarmupRequest(modelId)) await this.#post(body);
+    } finally { this.warming--; }
   }
 
   #post(body, signal) {
@@ -190,7 +203,7 @@ class LlamaEngine {
     return result;
   }
 
-  async #answer(modelId, messages, { signal, onChunk, overrides, web, resume }) {
+  async #answer(modelId, messages, { signal, onChunk, overrides, web, resume, mode, voice }) {
     await this.ensureServer(modelId);
     if (signal.aborted) return { stopped: true, looped: false };
 
@@ -201,13 +214,18 @@ class LlamaEngine {
     let looped = false;
     let result = null;
     // try'ın dışında tanımlı: tekrar döngüsünde durdurulunca (AbortError) catch içinde de kullanılıyor
-    const intro = resume ? { push: (t) => t, flush: () => '' } : makeIntroFilter(messages); // gereksiz "Ben Golden Age AI…" başlangıcını siler
+    const intro = resume ? { push: (t) => t, flush: () => '' } : makeIntroFilter(messages, modelId); // gereksiz "Ben Golden Age AI…" başlangıcını siler
     const emit = (t) => { if (t) onChunk(t); };
     const userCJK = messages.some((m) => m.role === 'user' && CJK.test(m.content || ''));
+    const userCYR = messages.some((m) => m.role === 'user' && CYR.test(m.content || ''));
+    const foreign = (t) => { const a = userCJK ? -1 : t.search(CJK); const b = userCYR ? -1 : t.search(CYR); return a < 0 ? b : b < 0 ? a : Math.min(a, b); };
     let drifted = false;
     try {
-      const body = { ...buildRequest(messages, { web }), ...overrides };
-      if (resume) body.messages = [...body.messages, resume]; // son mesaj yapay zekânınsa motor onu tamamlar
+      const body = { ...buildRequest(messages, { web, mode, model: modelId, voice }), ...overrides };
+      if (resume) {
+        body.messages = [...body.messages, resume]; // son mesaj yapay zekânınsa motor onu tamamlar
+        if (!userCJK && !userCYR) body.grammar = NO_FOREIGN;
+      }
       const res = await this.#post(body, inner.signal);
       if (!res.ok) throw new Error(`Motor hatası: ${res.status} ${await res.text()}`);
 
@@ -228,7 +246,7 @@ class LlamaEngine {
           let text = choice?.delta?.content;
           // Qwen bazen Türkçe cevabın ortasında Çinceye kayıyor ("Ne yaz的是，你问的…", gerçek soru testi).
           // Kullanıcı o dilde yazmadıysa yabancı yazının başladığı yerde cevabı kes.
-          const cut = text && !userCJK ? text.search(CJK) : -1;
+          const cut = text ? foreign(text) : -1;
           if (cut >= 0) { text = text.slice(0, cut); drifted = true; }
           if (text) {
             full += text;

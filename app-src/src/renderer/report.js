@@ -30,7 +30,7 @@
   const cardHtml = (m) => `
     <div class="modelcard${m.best ? '' : ' other'}" data-model="${esc(m.id)}">
       <div class="name">${esc(m.label)} <span class="muted">· ${esc(m.level)}</span>
-        ${m.best ? '<span class="badge best">⭐ Önerilen</span>' : `<span class="badge ${m.status}">${speedText(m)}</span>`}</div>
+        ${m.best ? `<span class="badge best">${window.icons.svg('star')}Önerilen</span>` : `<span class="badge ${m.status}">${speedText(m)}</span>`}</div>
       <div class="sub">${m.sizeGB} GB${m.blocked ? '' : ` · ${m.onGpu ? 'Ekran kartında' : 'İşlemcide'} çalışır · tahmini hız ~${m.speed} kelime parçası/sn`}</div>
       <ul class="proscons">
         ${m.pros.map((x) => `<li class="pro">${esc(x)}</li>`).join('')}
@@ -46,7 +46,7 @@
     const models = r.models.map((m) => ({ ...m, best: m.id === r.chatModel.id }));
     // Hiç model yoksa sohbet çalışmaz: bunu açıkça söyle (yeni kuranlar pencereyi kapatıp "Gönder çalışmıyor" sandı)
     const needModel = !models.some((m) => m.installed)
-      ? '<p class="needmodel">👉 Sohbet edebilmek için önce bir model indirmen gerekiyor. Hangisini seçeceğini bilmiyorsan önerilen modelde <b>İndir ve kullan</b> düğmesine bas. Bu bir kere yapılır, sonra internet gerekmez.</p>'
+      ? '<p class="needmodel">Sohbet edebilmek için önce bir model indirmen gerekiyor. Hangisini seçeceğini bilmiyorsan önerilen modelde <b>İndir ve kullan</b> düğmesine bas. Bu bir kere yapılır, sonra internet gerekmez.</p>'
       : '';
     const gpuText = hw.gpus.length
       ? hw.gpus.map((g) => `${esc(g.name)} (${g.vramGB} GB${g.dedicated ? '' : ', dahili'})`).join('<br>')

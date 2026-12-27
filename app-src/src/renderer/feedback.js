@@ -1,4 +1,4 @@
-// 👍/👎 sonrası "geliştiriciye gönderilsin mi?" kartı ve 🌐 penceresindeki ayarı.
+// Beğen/beğenme sonrası "geliştiriciye gönderilsin mi?" kartı ve İnternet penceresindeki ayarı.
 // Asıl kural ana süreçte (main.js, feedback-send.js): izin ve uygunluk orada da kontrol edilir.
 (function () {
   const box = document.getElementById('feedbackSettings');
@@ -54,10 +54,10 @@
       button('Hiç gönderme', 'btn secondary', async () => { await setMode('kapali'); card.remove(); }),
     );
     card.append(
-      el('div', 'name', `${item.rating === 'up' ? '👍' : '👎'} Bu değerlendirme geliştiriciye gönderilsin mi?`),
-      el('div', 'sub', 'Sadece bu soru, bu cevap, 👍/👎, model adı ve sürüm gider (Google Formlar ile). Sohbetin geri kalanı gitmez. İçinde özel bir bilgi varsa gönderme.'),
+      (() => { const n = el('div', 'name'); window.icons.label(n, 'thumb', 'Bu değerlendirme geliştiriciye gönderilsin mi?'); if (item.rating !== 'up') n.querySelector('svg').classList.add('flip'); return n; })(),
+      el('div', 'sub', 'Sadece bu soru, bu cevap, beğenip beğenmediğin, model adı ve sürüm gider (Google Formlar ile). Sohbetin geri kalanı gitmez. İçinde özel bir bilgi varsa gönderme.'),
       row,
-      el('div', 'sub webhint', 'Yukarıdaki "🌐 İnternet" düğmesinden istediğin zaman değiştirebilirsin.'),
+      el('div', 'sub webhint', 'Yukarıdaki "İnternet" düğmesinden istediğin zaman değiştirebilirsin.'),
     );
     card.scrollIntoView({ block: 'nearest' });
   }
