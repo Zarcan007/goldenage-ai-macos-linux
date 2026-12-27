@@ -63,7 +63,7 @@ function setup(mainWindow) {
   ipcMain.handle('update:install', async () => {
     if (!updater || !state.version) return false;
     if (process.platform === 'darwin') {
-      await require('electron').shell.openExternal(`https://github.com/Zarcan007/goldenage-ai-macos-linux/releases/tag/v${state.version}`);
+      await require('electron').shell.openExternal(`https://github.com/goldenage-interactive/goldenage-ai-macos-linux/releases/tag/v${state.version}`);
       return true;
     }
     if (state.status === 'hazir') {
