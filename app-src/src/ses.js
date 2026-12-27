@@ -46,7 +46,7 @@ class SpeechEngine {
 
   modelPath() { return path.join(this.dataDir, 'ses', VOICE_MODEL.file); }
   binary() {
-    const exe = path.join(this.binRoot, 'cpu', 'whisper-cli.exe');
+    const exe = path.join(this.binRoot, 'cpu', process.platform === 'win32' ? 'whisper-cli.exe' : 'whisper-cli');
     return fs.existsSync(exe) ? exe : null;
   }
   status() {

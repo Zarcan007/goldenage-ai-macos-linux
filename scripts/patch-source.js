@@ -31,3 +31,15 @@ patch(
       return true;
     }`,
 );
+
+// Sesli konuşma motorunun adı platforma göre değişir.
+patch(
+  'app-src/src/ses.js',
+  "const exe = path.join(this.binRoot, 'cpu', 'whisper-cli.exe');",
+  "const exe = path.join(this.binRoot, 'cpu', process.platform === 'win32' ? 'whisper-cli.exe' : 'whisper-cli');",
+);
+
+// Yeni sürümler yeni kütüphane ekleyebilir: paketlenen bağımlılıkları kaynaktan al.
+const root = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+root.dependencies = JSON.parse(fs.readFileSync('app-src/package.json', 'utf8')).dependencies;
+fs.writeFileSync('package.json', `${JSON.stringify(root, null, 2)}\n`);

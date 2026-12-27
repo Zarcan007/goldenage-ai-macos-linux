@@ -119,6 +119,8 @@ jobs:
           cp -a "$sd_dir/." vendor/sd/cpu/
           cp -a "$sd_dir/." vendor/sd/vulkan/
           chmod +x vendor/llama/{cpu,vulkan}/llama-server vendor/sd/{cpu,vulkan}/sd-cli
+      - name: Build speech engine
+        run: scripts/build-whisper.sh
       - name: Build AppImage and DEB
         run: |
           set -euo pipefail
@@ -128,6 +130,7 @@ jobs:
           sudo apt-get install -y -qq xvfb
           xvfb-run -a scripts/smoke-test.sh dist/linux-unpacked/golden-age-ai
           dist/linux-unpacked/resources/llama/cpu/llama-server --version
+          dist/linux-unpacked/resources/whisper/cpu/whisper-cli --help >/dev/null
           dist/linux-unpacked/resources/sd/cpu/sd-cli --help >/dev/null
           cp install-appimage.sh dist/
           cp app-src/src/icon.png dist/golden-age-ai.png
@@ -180,6 +183,8 @@ jobs:
             sips -z "$pixels" "$pixels" app-src/src/icon.png --out "app-src/src/icon.iconset/icon_${size}x${size}${suffix}.png" >/dev/null
           done
           iconutil -c icns app-src/src/icon.iconset -o app-src/src/icon.icns
+      - name: Build speech engine
+        run: scripts/build-whisper.sh
       - name: Build DMG and updater ZIP
         run: |
           set -euo pipefail
@@ -189,6 +194,7 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$app"
           scripts/smoke-test.sh "$app/Contents/MacOS/Golden Age AI"
           "$app/Contents/Resources/llama/cpu/llama-server" --version
+          "$app/Contents/Resources/whisper/cpu/whisper-cli" --help >/dev/null
       - uses: actions/upload-artifact@v4
         with:
           name: macos-release
