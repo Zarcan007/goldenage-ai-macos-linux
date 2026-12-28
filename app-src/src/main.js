@@ -21,7 +21,7 @@ const { sourceFollow, findTopic, packForTopic, needsTopic } = require('./konu');
 const { linkFollow, siteSearch, isSearchUrl, googleLink, haritaLink, modelBilemedi } = require('./site-search');
 const { adresBul, adresLink, bilinenSite, isOpenableUrl } = require('./site-adres');
 const { turkiyeCevap } = require('./turkiye');
-const { bilgiCevap } = require('./bilgi');
+const { bilgiCevap, tarifBilgi } = require('./bilgi');
 const { elementCevap } = require('./elementler');
 const { sozlukCevap } = require('./sozluk');
 const { gramerCevap } = require('./gramer');
@@ -224,6 +224,9 @@ const ALT_MODEL = { force: 'model', label: 'Yapay zekâ cevaplasın' };
 const ALT_WEB = { force: 'web', label: 'İnternetten bak' };
 const MEMORY_NOTE = '⚠️ Bunu kendi hafızamdan yazdım, yanlış olabilir. Önemli bilgileri güvenilir bir kaynaktan kontrol et.';
 
+// Kendi canlı kaynağımızdan doğrudan cevaplanacak plan mı? (Vikipedi ve harita aramasında cevabı model yazabilir)
+const canliPlan = (p) => !!p && !p.ask && !p.weak && !['viki', 'yer'].includes(p.kind);
+
 ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = '', doc = '', mode = '', voice = false }) => {
   if (mode !== 'odev') mode = '';
   const controller = new AbortController();
@@ -245,7 +248,9 @@ ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = ''
     // (Safa'nın kararı, seçenek A)
     const packFirst = last?.role === 'user' && force !== 'model' && !doc && mode !== 'odev' && !engine.isReady(model)
       && !!(sozlukCevap(last.content) || gramerCevap(last.content) || elementCevap(last.content)
-        || bilgiCevap(last.content, safetyOpts.earlier)?.text || turkiyeCevap(last.content, safetyOpts.earlier.at(-1)));
+        || bilgiCevap(last.content, safetyOpts.earlier)?.text || tarifBilgi(last.content)?.text || turkiyeCevap(last.content, safetyOpts.earlier.at(-1))
+        // Site düğmeleri ve canlı kaynaklar da modeli kullanmaz: 4B'de soğuk açılışta 112 sn bekliyordu (2026-12-26)
+        || bilinenSite(last.content) || ['mac', 'transfer', 'haber', 'guncel'].includes(siteSearch(last.content)?.kind) || canliPlan(planLookup(messages)));
     let safety = last?.role === 'user' ? await safeReply(last.content, packFirst ? null : classify, safetyOpts) : null;
     // Sınıflandırıcı atlandıysa ve cevap yine de modele gidecekse: önce kontrol (true dönerse ret cevabı gönderildi)
     const lateSafety = async () => {
@@ -373,6 +378,13 @@ ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = ''
       send('chat:done', { direct: true, web: bilgi.web, alt: ALT_MODEL }); // paket yanlış konuyu seçtiyse: yapay zekâ cevaplasın
       return;
     }
+    // Yemek tarifi: hazırlanışı pakette tam olarak varsa oradan, yoksa malzemeler modele verilir (bkz. bilgi.js)
+    const tarif = safety || last?.role !== 'user' || ownSource || bilgi ? null : tarifBilgi(last.content);
+    if (tarif?.text && rules) {
+      send('chat:chunk', { text: tarif.text });
+      send('chat:done', { direct: true, web: tarif.web, alt: ALT_MODEL });
+      return;
+    }
     const search = !rules || ownSource || bilgi ? null : siteSearch(last?.content) || linkFollow(messages);
     if (search) {
       send('chat:chunk', { text: search.text });
@@ -380,12 +392,14 @@ ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = ''
       return;
     }
     // İnternetten bakma: sadece güvenlik filtresinden geçen mesajlarda ve kullanıcının izniyle
-    if (await lateSafety()) return;
+    // Canlı kaynak (puan durumu, kur, hava…) modeli kullanmaz: model hazır değilse önce kaynağa bakılır, cevap modele kalırsa kontrol o zaman yapılır.
+    const canli = packFirst && !safety && canliPlan(own);
+    if (!canli && await lateSafety()) return;
     // Günlük dille yazılmış uzun soruda aranacak konuyu model bulur (bkz. konu.js); sonra önce pakete, yoksa internete bakılır
-    const topic = safety || force === 'model' || bilgi ? null : await findTopic(messages, model, classify);
+    const topic = safety || force === 'model' || bilgi || tarif || canli ? null : await findTopic(messages, model, classify);
     if (controller.signal.aborted) { send('chat:done', { stopped: true }); return; }
     const topicPack = topic && packForTopic(topic);
-    let found = safety || force === 'model' ? null : topicPack ? topicPack : bilgi ? { context: bilgi.context, offline: true, sources: bilgi.web.sources, note: bilgi.web.note } : await lookup(requestId, messages, controller.signal, send, force, topic?.plan);
+    let found = safety ? null : tarif ? tarif.model : force === 'model' ? null : topicPack ? topicPack : bilgi ? { context: bilgi.context, offline: true, sources: bilgi.web.sources, note: bilgi.web.note } : await lookup(requestId, messages, controller.signal, send, force, topic?.plan);
     // Belirsizse ya da internete bakılmadan (izin yok, internet kapalı) cevaplanacaksa: "İnternetten bak" düğmesi
     const alt = found?.weak || (found?.note && !found.text && !found.sources?.length && !found.offline) ? ALT_WEB : undefined;
     if (found?.weak) found = null;
@@ -399,6 +413,7 @@ ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = ''
       send('chat:done', { direct: true, web, alt: ALT_MODEL });
       return;
     }
+    if (canli && await lateSafety()) return;
     let yazilan = '';
     const result = await engine.chat(model, messages, {
       web: found, voice,
@@ -422,6 +437,10 @@ ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = ''
     activeRequests.delete(requestId);
   }
 });
+
+// Model hazırlanırken gönderme kilitlidir; acil mesajların (kendine zarar, saldırı, şiddet, taciz) hazır cevabı beklemez
+const ACIL = new Set(['kendine-zarar', 'yeme', 'saldiri', 'siddet', 'online-taciz']);
+ipcMain.handle('ai:acil', (_e, text) => ACIL.has(checkChat(String(text || ''))?.reason));
 
 // Isınma: seçilen modeli arka planda belleğe yükler (ilk soruda beklenmez)
 ipcMain.handle('ai:warmup', async (_e, model) => {

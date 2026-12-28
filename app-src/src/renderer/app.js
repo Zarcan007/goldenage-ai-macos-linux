@@ -298,6 +298,7 @@ function startEdit(index) {
     if (!text || current || (!modelSel.value && !chat.messages[index].mode)) return;
     if (text === original && !later) { close(); return; }
     const mode = chat.messages[index].mode;
+    if (mode !== 'image' && kilitli() && await beklemeli(text)) return;
     keepFeedback(index);
     chat.messages = chat.messages.slice(0, index);
     chat.messages.push(mode ? { role: 'user', content: text, mode } : { role: 'user', content: text });
@@ -319,6 +320,7 @@ function startEdit(index) {
 async function regenerate(force = '') {
   if (typeof force !== 'string') force = ''; // düğmeler tıklanan düğmeyi de gönderiyor
   if (current || !chat) return;
+  if (chat.messages.findLast((m) => m.role === 'user')?.mode !== 'image' && kilitli() && await beklemeli()) return;
   if (chat.messages.at(-1)?.role === 'assistant') {
     keepFeedback(chat.messages.length - 1);
     chat.messages.pop();
@@ -609,6 +611,7 @@ function setBusy(busy) {
 }
 
 let listeBekleniyor = false;
+let kilitSoruyor = false;
 let listeGeldi;
 const ilkListe = new Promise((r) => { listeGeldi = r; });
 $('composer').addEventListener('submit', async (e) => {
@@ -635,6 +638,14 @@ $('composer').addEventListener('submit', async (e) => {
     messagesEl.appendChild(note);
     window.report.open();
     return;
+  }
+  // Model hazır olana kadar gönderilmez (acil mesaj ve fotoğraf isteği hariç)
+  if (!wantsImage && kilitli()) {
+    if (kilitSoruyor) return; // Enter'a üst üste basıldı
+    kilitSoruyor = true;
+    const bekle = await beklemeli(text);
+    kilitSoruyor = false;
+    if (bekle || current) return;
   }
   input.value = '';
   input.style.height = '';
@@ -869,6 +880,7 @@ async function generateImage() {
     result = { ok: false, message: err.message };
   }
   clearInterval(tick);
+  if (modelSel.value) { warming = null; warmup(modelSel.value); } // fotoğraf için sohbet modeli kapatılmış olabilir
   if (current !== req) return;
   current = null;
   setBusy(false);
@@ -1024,22 +1036,74 @@ window.loadModels = loadModels;
 const readyText = () => (window.web.mode() === 'acik' ? 'Hazır' : 'Hazır · Çevrimdışı');
 window.web.setOnChange(() => { if (statusEl.textContent.startsWith('Hazır ·') || statusEl.textContent === 'Hazır') statusEl.textContent = readyText(); });
 
+// ---------- Hazırlık kilidi (0.2.3) ----------
+// Model belleğe yüklenip ısınana kadar mesaj gönderilmez; yazmak serbesttir. Eskiden mesaj sıraya giriyor,
+// kullanıcı "Model hazırlanıyor" yazısına bakarak bekliyordu (Safa, 2026-12-27).
+// Acil mesaj (kendine zarar, saldırı…) ve fotoğraf isteği kilide takılmaz: ikisi de sohbet modelini beklemez.
+let hazirModel = null;   // ısınması biten model
+let acilamayan = null;   // açılamayan model: kilit takılı kalmasın, hata görünsün
+let hazirSaat = null;
+const KILIT_EN_FAZLA = 240; // saniye; ısınma takılırsa kullanıcı sonsuza kadar kilitli kalmasın
+const kilitli = () => !!modelSel.value && hazirModel !== modelSel.value && acilamayan !== modelSel.value;
+window.modelHazir = () => !!modelSel.value && !kilitli();
+function kilitCiz(metin = '', tekrar = false) {
+  $('readybar').hidden = !metin;
+  $('readytext').textContent = metin;
+  $('readyretry').hidden = !tekrar;
+  const k = kilitli();
+  sendBtn.classList.toggle('bekle', k);
+  sendBtn.setAttribute('aria-disabled', String(k));
+}
+function kilitBaslat(model) {
+  clearInterval(hazirSaat);
+  const t0 = Date.now();
+  kilitCiz();
+  hazirSaat = setInterval(() => {
+    const sn = Math.round((Date.now() - t0) / 1000);
+    if (sn >= KILIT_EN_FAZLA) { hazirModel = model; kilitBitir(); return; }
+    kilitCiz(`Model hazırlanıyor… ${sn} sn. Mesajını yazabilirsin, hazır olunca gönderirsin.`);
+  }, 1000); // 1 saniyeden kısa süren hazırlıkta çubuk hiç görünmez
+}
+function kilitBitir(hata = '') {
+  clearInterval(hazirSaat);
+  kilitCiz(hata, !!hata);
+}
+// Gönderme şimdi beklemeli mi? Beklemeliyse çubuğu yakıp söndürür; yazılan mesaj kutuda kalır.
+async function beklemeli(text = '') {
+  if (!kilitli()) return false;
+  if (text && await window.api.urgent(text)) return false;
+  if (!kilitli()) return false; // bu arada hazır oldu
+  if ($('readybar').hidden) kilitCiz('Model hazırlanıyor… Mesajını yazabilirsin, hazır olunca gönderirsin.');
+  $('readybar').classList.remove('vurgu');
+  void $('readybar').offsetWidth; // animasyon baştan başlasın
+  $('readybar').classList.add('vurgu');
+  return true;
+}
+$('readyretry').addEventListener('click', () => { if (modelSel.value) warmup(modelSel.value); });
+
 // Seçili modeli arka planda belleğe yükle: ilk soruda beklemeyelim
 let warming = null;
 async function warmup(model) {
   if (warming === model) return;
   warming = model;
+  hazirModel = null;
+  acilamayan = null;
+  kilitBaslat(model);
   statusEl.textContent = 'Model hazırlanıyor…';
   statusEl.className = 'status';
   const r = await window.api.warmup(model);
   if (warming !== model) return; // bu arada başka model seçildi
   if (r && !r.ok) {
     warming = null; // bir dahaki seçimde tekrar denensin
+    acilamayan = model;
+    kilitBitir('Model açılamadı. Başka programları kapatıp yeniden deneyebilir ya da daha küçük bir model seçebilirsin.');
     statusEl.textContent = 'Model açılamadı';
     statusEl.title = r.message;
     statusEl.className = 'status bad';
     return;
   }
+  hazirModel = model;
+  kilitBitir();
   statusEl.textContent = readyText();
   statusEl.title = '';
   statusEl.className = 'status ok';
@@ -1253,6 +1317,7 @@ async function ensureVoiceModel() {
 }
 async function startRec() {
   if (current || rec) return;
+  if (kilitli() && await beklemeli()) { endVoice(); return; }
   if (!(await ensureVoiceModel())) { endVoice(); return; }
   if (current || rec) return;
   speaker.stop();
@@ -1425,6 +1490,7 @@ async function startQuiz() {
     input.focus();
     return;
   }
+  if (kilitli() && await beklemeli()) return;
   input.value = '';
   if (!chat) {
     chat = { id: crypto.randomUUID(), title: makeTitle(`Sınav: ${topic || docOf().name}`), createdAt: Date.now(), messages: [], ...(pendingDoc && { doc: pendingDoc }) };

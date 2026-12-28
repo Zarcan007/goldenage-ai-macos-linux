@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('api', {
   models: () => ipcRenderer.invoke('ai:models'),
   chat: (req) => ipcRenderer.invoke('ai:chat', req),
   stop: (requestId) => ipcRenderer.invoke('ai:stop', requestId),
+  urgent: (text) => ipcRenderer.invoke('ai:acil', text),
   warmup: (model) => ipcRenderer.invoke('ai:warmup', model),
   onChunk: (fn) => ipcRenderer.on('chat:chunk', (_e, d) => fn(d)),
   onDone: (fn) => ipcRenderer.on('chat:done', (_e, d) => fn(d)),

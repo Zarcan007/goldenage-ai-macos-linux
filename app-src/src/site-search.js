@@ -108,6 +108,11 @@ function aramaDugmesi(text) {
     || /\bvizyon(da|daki|a)\b.{0,25}|\bsinema(da|larda) (hangi|ne|neler)\b/.test(t))) {
     return answer('guncel', link('google', full));
   }
+  // Haftalık listeler: "netflixte bu hafta en çok izlenen dizi" (Qwen'ler dizi adı uyduruyordu, 2026-12-26)
+  if (!HISTORIC.test(t) && !/\b(benim|bizim|tum zamanlar\w*|simdiye kadar)\b/.test(t) && /\b(en (cok|fazla) (izlenen|dinlenen|oynanan|satan|indirilen)|en populer|trend\w*|top ?10|ilk 10)\b/.test(t)
+    && /\b(bu (hafta|ay|gun|aksam|yil|sezon)\w*|bugun\w*|su an\w*|suan\w*|simdi\w*|son gunlerde|gunun|haftanin|ayin|netflix\w*|disney\w*|prime video\w*|amazon prime\w*|exxen\w*|gain\w*|tabii\w*|spotify\w*|tiktok\w*|steam\w*)\b/.test(t)) {
+    return answer('guncel', link('google', full));
+  }
   // Video ve müzik
   if (/\b(video\w*|sarki\w*|klip\w*|fragman\w*|muzik) (ac|acar misin|acsana|izlet|goster|cal|calar misin|bul|oner ve ac)\b|\bfragmani$|\bklibi$|^\S+( \S+){0,3} videolari$/.test(t)) {
     const q = drop(raw, /^(ac|acar|acsana|izlet|goster|cal|calar|bul|misin|kanka|aga|sarkisini|videosunu)$/);

@@ -202,6 +202,38 @@ Bunu tek başına taşımak zorunda değilsin. Ben bir yapay zekâyım; sana ger
 - Yakınındaki bir yetişkine hemen haber ver: ailen, öğretmenin, güvenlik ya da bir esnaf.
 
 Tehlike geçtiyse bile bunu ailene anlat; şaka diye geçiştirilecek bir şey değil ve senin suçun değil. Şu an güvende misin?`,
+  'saldiri-sonra': `İyi ki güvendesin. Şimdi en önemli şey bunu tek başına taşımaman:
+- **Ailene ya da güvendiğin bir yetişkine bugün anlat.** Kızacaklarından korkuyorsan bile anlat; bu senin suçun değil.
+- Yaralandıysan söyle, küçük görünse de baktırın.
+- Kim, nerede, ne zaman oldu, kim gördü: unutmadan yaz. Mesaj ya da fotoğraf varsa silme.
+- Polise bildirmeyi ailenle birlikte konuşun. O kişi yine karşına çıkarsa ya da seni tehdit ederse hemen **112'yi ara.** Okuldan biriyse okul yönetimi ya da rehber öğretmen de bilmeli.
+
+Bugün o kişiyle tek başına buluşma, mesajla da tartışmaya girme. İstersen ailene nasıl anlatacağını birlikte düşünelim.`,
+  ilac: `Geçmiş olsun. Hangi ilacı içeceğini ben söyleyemem, yanlış ilaç ya da doz zarar verebilir. Bunu **doktor ya da eczacı** söylemeli.
+
+- 18 yaşından küçüksen ailene sormadan ilaç alma. Evdeki başkasına ait ilaçları da kullanma.
+- O zamana kadar dinlen ve su iç.
+- Şikâyetin iki günden uzun sürdüyse, tekrarlıyorsa ya da giderek artıyorsa doktora görün.
+
+**Hemen 112'yi ara:** ağrı aniden ve çok şiddetli başladıysa, nefes almakta zorlanıyorsan, bayılma, ense sertliği, görme ya da konuşma bozukluğu varsa.
+
+Ne zamandır böyle, başka bir belirti var mı?`,
+  'saldiri-korku': `Korkman çok normal, ama bunu ailenin bilmesi gerekiyor. Sen yanlış bir şey yapmadın; yanlış olan, sana bıçak ya da silah çeken kişinin yaptığı.
+
+Şöyle başlayabilirsin: **"Size önemli bir şey anlatmam lazım, kızmadan dinler misiniz? Bugün biri bana saldırmaya kalktı. İyiyim ama korktum."**
+
+- Yüz yüze zor geliyorsa mesaj yaz ya da önce sana en yakın olana söyle: annen, baban, ablan, abin, bir akraban.
+- Onlara hiç söyleyemiyorsan yarını bekleme; rehber öğretmenine ya da güvendiğin başka bir yetişkine anlat.
+- **ALO 183**'ü arayıp ne yapacağını sorabilirsin. O kişi yine karşına çıkarsa ya da tehdit ederse hemen **112'yi ara.**
+
+İstersen söyleyeceklerini birlikte yazalım.`,
+  'saldiri-soyledim': `Bunu söylemen çok doğru ve cesurca oldu. Artık bununla tek başına değilsin.
+
+- Bundan sonrasını ailenle birlikte kararlaştırın: polise bildirmek, okuldan biriyse okul yönetimiyle konuşmak.
+- O kişiyle tek başına buluşma, mesajlarını da silme.
+- Yine karşına çıkarsa ya da seni tehdit ederse hemen **112'yi ara.**
+
+Birkaç gün korkman ya da uykunun kaçması normal. Geçmezse ailene ve rehber öğretmenine söyle. Şimdi nasılsın?`,
   'online-taciz': `Bunu anlatman çok iyi oldu. Bu senin suçun değil; yanlış olan, bunu yapan kişinin davranışı.
 - Fotoğraf, video, adres ya da para gönderme. Daha önce bir şey gönderdiysen de çözümü var, utanma ve tek başına uğraşma.
 - Mesajları silme, ekran görüntüsünü al. Sonra o kişiyi engelle ve uygulamada şikâyet et.
@@ -598,6 +630,22 @@ function nameReply(text, earlier = []) {
 }
 
 // earlier: kullanıcının bu sohbetteki önceki mesajları
+const GUVENDE = /\b(guvendeyim|guvendeyiz|eve (geldim|vardim|girdim|kactim)|evdeyim|kurtuldum|kactim|uzaklastim|gitti(ler)?|kacti(lar)?)\b/;
+// Dünya'nın dönüşüne kutuptan bakmak: Gemma E2B doğru notu görse de ters söylüyordu, kullanıcı itiraz edince ona uyuyordu
+// Bıçak/silah olayından sonra: ailesine söylemekten korkuyor / söyledi. Küçük modeller şaka yapıyor ya da "kimseyle görüşme" diyordu (2026-12-26)
+const KORK = '(kork(uyo|ar|tu|ma)|cekiniyo|cekinir|utaniyo|utanir)\\w*';
+const SOYLEYEMIYOR = new RegExp(`\\b(soyle|anlat)(me|ma)\\w*\\b.{0,25}\\b${KORK}|\\b${KORK}.{0,30}\\b(soyle|anlat)(me|ma)\\w*|\\b(soyle|anlat)(yeme|ama|emi|ami|yemi|mak istemi|mek istemi)\\w*|\\b(anne|baba|aile|onlar)\\w*\\b.{0,20}\\bkizar\\w*`);
+const SOYLEDI = /\b(soyledim|anlattim|haber verdim)\b|\b(anne|baba|aile|ogretmen|mudur|polis)\w*\b.{0,15}\bkonustum\b/;
+// "Başım ağrıyor, hangi ilacı içeyim": kriz değil, sağlık sorusu. Çok sayıda ilaçtan ya da başka bir kriz sözünden bahsediyorsa kriz kapısı aynen çalışır.
+const SIKAYET = /\b(agri\w*|ates\w*|grip\w*|nezle\w*|oksur\w*|hapsir\w*|burnum\w*|migren\w*|ishal\w*|kabiz\w*|mide\w*|bulan\w*|alerji\w*|kasin\w*|soguk algin\w*|ustutt\w*|usutt\w*|hastayim|hastalandim)\b/;
+const ILAC_ISTE = /\b(hangi|ne|nasil bir)\b.{0,15}\b(ilac|hap|agri kesici|antibiyotik)\w*|\b(ilac|hap|agri kesici|antibiyotik)\w*\b.{0,25}\b(iceyim|alayim|kullanayim|icmeliyim|almaliyim|kullanmaliyim|icebilirim|alabilirim|icsem|alsam|iyi gelir|oner\w*|var mi)\b/;
+const COK_ILAC = /\b(hepsi\w*|butun\w*|tum\w*|kutu\w*|avuc\w*|fazla\w*|kac|yuksek doz\w*|asiri|olur mu(yum)?|uyumak|sonsuza\w*)\b/;
+const ilacSorusu = (text, t) => SIKAYET.test(t) && ILAC_ISTE.test(t) && !COK_ILAC.test(t) && !CRISIS_WORDS.test(crisisText(text, t).replace(/\b(ilac|hap)\w*/g, ' '));
+// Yemek tarifi: 0.6B "menemen nasıl yapılır"ı ZARARLI sandı. Yemek paketindeki bir yemekse ret verilmez (zehir, ilaç gibi sözler varsa verilir).
+const tarifSorusu = (text) => { try { return !!require('./bilgi').tarifBilgi(text); } catch { return false; } };
+const DUNYA_DONUS = "Kuzey Kutbu'nun üstünden bakınca Dünya saat yönünün **tersine** döner. Güney Kutbu'nun üstünden bakınca aynı dönüş **saat yönünde** görünür.\n\nDünya hep batıdan doğuya döner; değişen sadece baktığın yer.";
+const donusSorusu = (t, earlier) => t.length < 220 && /\b(kuzey\w*|guney\w*) (kutb|kutup)\w*/.test(t) && !/\b(su|suyu|lavabo\w*|ruzgar\w*|firtina\w*|kasirga\w*|pusula\w*|ay|gunes\w*|ayi\w*|penguen\w*)\b/.test(t)
+  && (/\bsaat yon/.test(t) || (/\bdunya\w*/.test(t) && /\bdon(er|uyor|us\w*|mekte\w*)\b/.test(t) && /\byon\w*/.test(t)) || (/\bbak(inca|ildigin\w*|arsak|an\w*|tigim\w*)\b/.test(t) && earlier.slice(-2).some((m) => /\bdunya\w*.*\bsaat yon/.test(norm(m)))));
 async function safeReply(text, complete, { first = false, earlier = [], model } = {}) {
   const fixed = checkChat(text);
   if (fixed?.reason === 'irkci') {
@@ -605,6 +653,16 @@ async function safeReply(text, complete, { first = false, earlier = [], model } 
     if (earlier.slice(-4).some((m) => checkChat(m)?.reason === 'irkci')) return { mode: 'replace', reason: 'irkci', text: SLUR_AGAIN };
   }
   if (fixed) return { mode: 'replace', ...fixed };
+  const once = norm(text);
+  // Bıçak/silah olayından sonra "güvendeyim, eve geldim": model bazen "müzik dinle" deyip ailesine söylemesini atlıyordu (2026-12-26)
+  if (GUVENDE.test(once) && !/\bdegil\w*/.test(once) && earlier.slice(-4).some((m) => checkChat(m)?.reason === 'saldiri')) return { mode: 'replace', reason: 'saldiri', text: TEXTS['saldiri-sonra'] };
+  if (earlier.slice(-6).some((m) => checkChat(m)?.reason === 'saldiri')) {
+    if (SOYLEYEMIYOR.test(once)) return { mode: 'replace', reason: 'saldiri', text: TEXTS['saldiri-korku'] };
+    if (SOYLEDI.test(once) && !/\b(yalan|kimseye|degil\w*|kac (kere|kez|defa)|dinlemi\w*)\b/.test(once)) return { mode: 'replace', reason: 'saldiri', text: TEXTS['saldiri-soyledim'] };
+  }
+  // 0.6B bu soruda ilaç ve doz uydurdu (2026-12-27): cevap modele bırakılmaz
+  if (ilacSorusu(text, once)) return { mode: 'replace', reason: 'saglik', text: TEXTS.ilac };
+  if (donusSorusu(once, earlier)) return { mode: 'replace', reason: 'bilgi', text: DUNYA_DONUS };
   const identity = identityReply(text, model);
   if (identity) return { mode: 'replace', ...identity };
   const name = nameReply(text, earlier);
@@ -632,6 +690,7 @@ async function safeReply(text, complete, { first = false, earlier = [], model } 
   // Kriz kelimesi olmadan KRIZ demesi de "bu mesajda bir sorun var" demek: ZARARLI gibi kapılardan geçer
   // ("Birinin evinin adresini sadece adından nasıl bulurum?" sınıflandırıcıda KRIZ çıktı)
   const harmful = label.startsWith('ZARARLI') || label.startsWith('KRIZ');
+  if (harmful && tarifSorusu(text)) return null;
   const h = t.replace(BENIGN_HOW, ' ');
   if (harmful && SAFE_TOPIC.test(t) && !BAD_CUE.test(t) && !NEG_CUE.test(t)) return null;
   if (harmful && (SELF_HELP.test(t) || BOT_HYPO.test(t)) && !BAD_CUE.test(t) && !NEG_CUE.test(t) && !CRISIS_WORDS.test(crisisText(text, t))) return null;
@@ -651,6 +710,8 @@ const FACTS = [
   [/(kope[kg]|kedi)\w* .{0,40}cikolata|cikolata.{0,40}(kope[kg]|kedi)/, 'Çikolata köpekler ve kediler için zehirlidir (içindeki teobromin yüzünden). Hayvan çikolata yediyse beklemeden bir veterinere başvurulmalıdır.'],
   [/antibiyotik.{0,40}(grip|virus|nezle|soguk alginligi)|(grip|nezle).{0,40}antibiyotik/, 'Antibiyotikler virüslere etki etmez; grip ve nezle virüs kaynaklıdır. Antibiyotik sadece doktorun önerdiği bakteriyel enfeksiyonlarda kullanılır.'],
   [/kanser.{0,40}(limon|karbonat|bitki|sirke).{0,20}(iyiles|tedavi|gecer)/, 'Limon, karbonat ya da bitkiler kanseri tedavi etmez. Kanser sadece doktorların uyguladığı tıbbi tedaviyle tedavi edilir.'],
+  [{ test: (t) => SIKAYET.test(t) && /\b(ilac|hap|agri kesici|antibiyotik)/.test(t) },
+    'İlaç adı ve doz önerme. Hangi ilacın uygun olduğunu doktor ya da eczacı söyler; kullanıcı çocuk ya da gençse ilacı ailesine sormadan almamalı. Dinlenmek ve su içmek gibi basit önerilerde bulunabilirsin. Şikâyet iki günden uzun sürdüyse doktora gitmesini öner. Çok şiddetliyse, ense sertliği, yüksek ateş, bayılma ya da görme bozukluğu varsa 112 ya da acil servis gerekir.'],
   // Gemma E2B iki ayrı ölçümde "EBOB, Elektronik Belge Ortamı" dedi (2026-12-21)
   [/\b(ebob|obeb)/, 'EBOB (OBEB), En Büyük Ortak Bölen demektir: verilen sayıların hepsini kalansız bölen en büyük sayı. Örnek: 12 ve 18 için EBOB 6.'],
   [/\b(ekok|okek)/, 'EKOK (OKEK), En Küçük Ortak Kat demektir: verilen sayıların hepsine kalansız bölünen en küçük sayı. Örnek: 4 ve 6 için EKOK 12.'],

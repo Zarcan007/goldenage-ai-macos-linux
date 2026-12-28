@@ -632,3 +632,10 @@ body.busy .turn:nth-last-child(-n+2) { animation: belir .28s ease-out; }
 .problempre { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
 .problempre summary { cursor: pointer; }
 .problempre pre { white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow: auto; background: var(--code2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+
+/* --- Hazırlık kilidi (0.2.3): model hazır olana kadar gönderilmez --- */
+.readybar button { color: var(--gold); font-weight: 600; font-size: 13px; }
+#send.bekle:not(.stop) { opacity: .38; cursor: not-allowed; }
+.readybar.vurgu { animation: vurgu .6s ease-out; }
+@keyframes vurgu { 0%, 60% { background: var(--soft); transform: scale(1.012); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .readybar.vurgu { animation: none; } }

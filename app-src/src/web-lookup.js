@@ -35,6 +35,10 @@ const SOURCES = {
   npm: { name: 'npm', what: 'JavaScript paketleri', license: '' },
   tvmaze: { name: 'TVmaze', what: 'dizilerin bölümleri ve yayın tarihleri', license: 'CC BY-SA 4.0' },
   osm: { name: '© OpenStreetMap katkıda bulunanlar', what: 'yerlerin adresi', license: 'ODbL' },
+  gamerpower: { name: 'GamerPower', what: 'bedava dağıtılan oyunlar', license: '' },
+  osrm: { name: 'OSRM, © OpenStreetMap katkıda bulunanlar', what: 'şehirler arası yol', license: 'ODbL' },
+  ibb: { name: 'İBB Açık Veri', what: 'İSPARK otoparkları ve İstanbul trafiği', license: 'CC BY 4.0' },
+  emsc: { name: 'EMSC', what: 'son depremler', license: 'CC BY 4.0' },
   off: { name: 'Open Food Facts', what: 'paketli ürünlerin kalorisi ve içindekiler', license: 'ODbL' },
 };
 
@@ -45,6 +49,7 @@ const HOSTS = new Set([
   'earthquake.usgs.gov', 'openlibrary.org', 'api.worldbank.org', 'data.worldbank.org',
   'pypi.org', 'registry.npmjs.org', 'www.npmjs.com',
   'api.tvmaze.com', 'www.tvmaze.com', 'nominatim.openstreetmap.org', 'www.openstreetmap.org', 'search.openfoodfacts.org', 'world.openfoodfacts.org',
+  'www.gamerpower.com', 'routing.openstreetmap.de', 'api.ibb.gov.tr', 'data.ibb.gov.tr', 'www.seismicportal.eu',
 ]);
 function isAllowedUrl(url) {
   try {
@@ -311,6 +316,8 @@ function earlierFilm(messages, text, t) {
 
 // Süper Lig, diziler, "nerede" soruları, ürün kalorisi (bkz. canli.js)
 const canli = require('./canli')({ norm, topicOf, overlaps, getJson, source, pageUrl, wikiUrl, num, NO_LOOKUP });
+// Bedava oyunlar, yol, İstanbul, depremler (bkz. canli-gunluk.js)
+const gunluk = require('./canli-gunluk')({ norm, getJson, source, num, dayText, findCity, NO_LOOKUP, CITIES });
 const plan = (src, kind, query, extra = {}) => ({ source: src, sourceName: SOURCES[src].name, kind, query, ...extra });
 const ASK_CITY = 'Hangi şehir için bakayım? Şehrin adını yazman yeterli. 🌤️';
 const FORCED = /\b(internet(ten|te|e)|vikipedi\w*|wikipedia\w*|google\w*) .{0,60}\b(bak|ara|arastir|bul|ogren)\w*|\b(bak|ara|arastir|bul)\w* .{0,20}\binternet(ten|te)/;
@@ -372,9 +379,10 @@ function planLookup(messages) {
     return plan('nager', 'tatil', 'Türkiye resmî tatil listesi');
   }
 
-  // Son depremler ("deprem oluyor" acil durumdur, buraya girmez; "deprem nasıl oluşur" da bilgi sorusudur)
-  if (/\bson deprem(ler)?\b|\bdeprem (mi )?oldu( mu)?\b|\bdeprem(ler)? listesi|\b(bugun|az once|demin|dun) .{0,20}deprem/.test(t) && !/oluyor|\b(19|20)\d\d\b|\bneden\b|\bnasil\b/.test(t)) {
-    return plan('usgs', 'deprem', 'Türkiye çevresinde son 7 gün');
+  // Depremler, İstanbul, bedava oyunlar, iki şehir arası yol
+  const gn = gunluk.planla(text, t);
+  if (gn) {
+    return plan(...gn);
   }
 
   // Yazılım paketleri
@@ -493,6 +501,8 @@ const holidayName = (n) => HOLIDAY_TR.find(([en]) => n.startsWith(en))?.[1] || n
 const RUN = {
   ...canli.RUN,
   dizi: (p, io) => canli.RUN.dizi(p, io, RUN.viki),
+  ...gunluk.RUN,
+  deprem: (p, io) => gunluk.RUN.deprem(p, io, RUN.depremUsgs),
 
   async kur(p, io) {
     const { from, to, amount } = p;
@@ -579,7 +589,7 @@ const RUN = {
     };
   },
 
-  async deprem(_p, io) {
+  async depremUsgs(_p, io) {
     const start = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
     const d = await getJson(`https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minlatitude=35.5&maxlatitude=42.5&minlongitude=25.5&maxlongitude=45&limit=6&orderby=time&starttime=${start}`, io);
     const list = (d?.features || []).filter((f) => f.properties.type === 'earthquake');
@@ -889,7 +899,7 @@ async function runLookup(p, { fetch = globalThis.fetch, signal, retryMs = 1500 }
 // İnternete bakılamadığında (kapalı, izin yok, bağlantı yok) ne olacak?
 // Her gün değişen bilgiyi model bilemez ("1 euro = 9,54 TL" diye uyduruyordu) → sabit cevap.
 // Diğer bilgi sorularını model cevaplar, altına yanılabileceği yazılır.
-const LIVE = { kur: 'Güncel kurları', hava: 'Hava durumunu', gunes: 'Gün doğumu ve batımı saatlerini', deprem: 'Son depremleri', paket: 'Paketlerin son sürümünü', puan: 'Güncel puan durumunu', dizi: 'Dizilerin bölüm ve yayın tarihlerini', yer: 'Bu yerin adresini', urun: 'Bu ürünün besin değerlerini' };
+const LIVE = { kur: 'Güncel kurları', hava: 'Hava durumunu', gunes: 'Gün doğumu ve batımı saatlerini', deprem: 'Son depremleri', paket: 'Paketlerin son sürümünü', puan: 'Güncel puan durumunu', dizi: 'Dizilerin bölüm ve yayın tarihlerini', yer: 'Bu yerin adresini', urun: 'Bu ürünün besin değerlerini', oyun: 'Şu an hangi oyunların bedava olduğunu', yol: 'İki yer arasındaki yolu', otopark: 'Otoparklardaki boş yerleri', trafik: 'Trafiğin şu anki durumunu' };
 // Kullanıcı internete izin vermediyse ya da internet kapalıysa: model kendi hafızasından cevaplar (bkz. main.js MEMORY_NOTE)
 const OFFLINE_NOTE = '⚠️ Bunu kendi hafızamdan yazdım (internete bakılmadı), yanlış olabilir. Önemli bilgileri güvenilir bir kaynaktan kontrol et.';
 const FILM_NOT_FOUND = 'Vikipedi\'de bu film ya da dizi hakkında net bir sayfa bulamadım, konusunu ya da oyuncularını uydurmak da istemiyorum. Adını tam yazarsan (örneğin "Avengers: Doomsday") tekrar bakarım.';
@@ -906,7 +916,7 @@ function offlineReply(plan, { off = false, error = '' } = {}) {
     : off ? 'İstersen yukarıdaki "İnternet" düğmesinden izin ver, sonra tekrar sor.'
       : 'Fikrin değişirse tekrar sor, "Bu sefer bak" düğmesine bas.';
   // Bakılamadıysa hiç olmazsa kullanıcı kendisi bakabilsin: altta arama düğmesi çıkar (bkz. main.js)
-  const dugme = kind === 'yer' ? { harita: plan.query } : ['puan', 'dizi', 'urun'].includes(kind) ? { ara: true } : {};
+  const dugme = kind === 'yer' ? { harita: plan.query } : kind === 'yol' ? { harita: `${plan.a[0]} ${plan.b[0]} yol tarifi` } : kind === 'otopark' ? { harita: `${plan.ilce} otopark`.trim() } : kind === 'trafik' ? { harita: 'İstanbul trafik' } : ['puan', 'dizi', 'urun', 'oyun', 'deprem'].includes(kind) ? { ara: true } : {};
   return { text: `${what} internete bakmadan bilemem, uydurmak da istemiyorum. ${how}`, ...dugme };
 }
 

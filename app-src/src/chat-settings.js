@@ -182,6 +182,8 @@ function buildRequest(messages, { web, mode, model, voice } = {}) {
     system += `\nKullanıcının izniyle Vikipedi'den bulunan film bilgisi:\n"""\n${web.context}\n"""\nSoruya bu bilgiye göre 2-4 sade cümleyle, arkadaşına anlatır gibi cevap ver. Bilgide olmayan bir şeyi uydurma. Sorulan şey açıkça yazmıyorsa bunu söyle ve listedeki karakterlerden birkaçını say.${web.film === 'sonu' ? '' : ' Filmin sonunu ve sürprizlerini söyleme.'}`;
   } else if (web?.context && web.asked) {
     system += `\nKullanıcının sorusuyla ilgili Vikipedi'den bulunan bilgi:\n"""\n${web.context}\n"""\nKullanıcının asıl sorusu: "${web.asked}". Doğrudan bu soruya 1-3 sade cümleyle cevap ver; konunun tanımını yapma. Cevap bilgide varsa oradan al. Yoksa ve cevabı kesin biliyorsan kendi bildiğinle cevapla, bilmiyorsan bulamadığını söyle.`;
+  } else if (web?.context && web.tarif) {
+    system += `\nKullanıcı yemek tarifi istiyor: ${web.tarif}. Uygulamanın bilgi paketindeki bilgi:\n"""\n${web.context}\n"""\nTarifi bu bilgiye uygun yaz: önce malzemeler, sonra en fazla 6 kısa, numaralı adım. Bu yemeğe girmeyen malzeme uydurma. Miktarından emin değilsen "göz kararı" yaz.`;
   } else if (web?.context) {
     system += `\n${web.offline ? "Uygulamanın bilgi paketinde bulunan bilgi" : "Kullanıcının izniyle internetten bulunan bilgi"}:\n"""\n${web.context}\n"""\nEn ilgili cümle en üstte. Soruya bu bilgiye göre tek, net bir cümleyle cevap ver; sayıları, tarihleri ve adları oradaki gibi yaz. Cevap orada yoksa uydurma, bulamadığını söyle.`;
   } else if (web?.notFound && !web.weak) {
