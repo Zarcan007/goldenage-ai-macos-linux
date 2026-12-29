@@ -11,6 +11,7 @@ const path = require('path');
 const net = require('net');
 const { downloadFiles } = require('./downloader');
 const { CHAT_MODELS, fitsGpu } = require('./models-catalog');
+const { motorOnerisi, onalti } = require('./motor-hatasi');
 const { CONTEXT_SIZE, buildRequest, buildWarmupRequest, isLooping, makeIntroFilter } = require('./chat-settings');
 // Çince, Japonca, Korece yazı (cevabın başka dile kaydığını anlamak için)
 const CJK = /[぀-ヿ㐀-鿿가-힯＀-￯]/;
@@ -117,15 +118,23 @@ class LlamaEngine {
     let log = '';
     proc.stderr.on('data', (d) => { log = (log + d).slice(-4000); });
     let exited = false;
-    proc.on('exit', () => {
+    let kod = null;
+    let spawnKodu = '';
+    // Hiç başlatılamadı (izin yok, dosya silinmiş): dinlenmezse bütün uygulama kapanır
+    proc.on('error', (e) => { spawnKodu = e.code || 'UNKNOWN'; exited = true; if (this.proc === proc) { this.proc = null; this.modelId = null; } });
+    proc.on('exit', (c) => {
       exited = true;
+      kod = c;
       if (this.proc === proc) { this.proc = null; this.modelId = null; }
     });
 
     // Model yüklenene kadar /health 503 döner, hazır olunca 200
     const deadline = Date.now() + 180_000;
     while (Date.now() < deadline) {
-      if (exited) throw new Error('Motor açılamadı: ' + lastLines(log));
+      if (exited) {
+        const neden = [lastLines(log), spawnKodu || (kod === null ? '' : `çıkış kodu ${onalti(kod)}`)].filter(Boolean).join(', ');
+        throw Object.assign(new Error(`Motor açılamadı (${variant}): ${neden}`), { oneri: motorOnerisi({ kod, gunluk: log, spawnKodu }) });
+      }
       try {
         const res = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(2000) });
         if (res.ok) return;

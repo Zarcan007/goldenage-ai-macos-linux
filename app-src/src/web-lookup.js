@@ -39,6 +39,10 @@ const SOURCES = {
   osrm: { name: 'OSRM, © OpenStreetMap katkıda bulunanlar', what: 'şehirler arası yol', license: 'ODbL' },
   ibb: { name: 'İBB Açık Veri', what: 'İSPARK otoparkları ve İstanbul trafiği', license: 'CC BY 4.0' },
   emsc: { name: 'EMSC', what: 'son depremler', license: 'CC BY 4.0' },
+  overpass: { name: '© OpenStreetMap katkıda bulunanlar', what: 'bir yerdeki kütüphane, müze, hastane gibi yerler', license: 'ODbL' },
+  coinlore: { name: 'CoinLore', what: 'kripto para fiyatları', license: '' },
+  rdap: { name: 'RDAP (alan adı kaydı)', what: 'bir sitenin adresinin ne zaman alındığı', license: '' },
+  owid: { name: 'Our World in Data', what: 'elektrik kaynakları, karbon salımı, elektrikli arabalar', license: 'CC BY 4.0' },
   off: { name: 'Open Food Facts', what: 'paketli ürünlerin kalorisi ve içindekiler', license: 'ODbL' },
 };
 
@@ -50,6 +54,8 @@ const HOSTS = new Set([
   'pypi.org', 'registry.npmjs.org', 'www.npmjs.com',
   'api.tvmaze.com', 'www.tvmaze.com', 'nominatim.openstreetmap.org', 'www.openstreetmap.org', 'search.openfoodfacts.org', 'world.openfoodfacts.org',
   'www.gamerpower.com', 'routing.openstreetmap.de', 'api.ibb.gov.tr', 'data.ibb.gov.tr', 'www.seismicportal.eu',
+  'overpass-api.de', 'api.coinlore.net', 'www.coinlore.com', 'ourworldindata.org',
+  'rdap.verisign.com', 'rdap.publicinterestregistry.org', 'pubapi.registry.google', 'rdap.centralnic.com', 'rdap.gmoregistry.net', 'rdap.identitydigital.services', 'rdap.radix.host', 'rdap.nic.club', 'rdap.zdnsgtld.com',
 ]);
 function isAllowedUrl(url) {
   try {
@@ -85,13 +91,13 @@ class LookupError extends Error {}
 const cache = new Map(); // adres → { at, data }: aynı şey 15 dakika içinde tekrar sorulmaz (kaynaklar da bunu istiyor)
 const CACHE_MS = 15 * 60 * 1000;
 
-async function getJson(url, { fetch, signal }) {
+async function getJson(url, { fetch, signal }, tur = 'json') {
   if (!isAllowedUrl(url)) throw new LookupError('izin verilmeyen adres');
   const hit = cache.get(url);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.data;
   const timeout = AbortSignal.timeout(10000);
   const res = await fetch(url, {
-    headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+    headers: { 'User-Agent': USER_AGENT, Accept: tur === 'text' ? 'text/csv' : 'application/json, application/rdap+json' },
     redirect: 'error', // başka bir siteye yönlendirilirsek gitme
     credentials: 'omit', // çerez gönderme
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
@@ -99,12 +105,13 @@ async function getJson(url, { fetch, signal }) {
   if (res.status === 404) return null;
   if (res.status === 429) throw new LookupError('kaynak şu an çok yoğun');
   if (!res.ok) throw new LookupError(`kaynak cevap vermedi (${res.status})`);
-  const data = await res.json();
+  const data = await res[tur]();
   if (cache.size > 100) cache.delete(cache.keys().next().value);
   cache.set(url, { at: Date.now(), data });
   return data;
 }
 
+const getText = (url, io) => getJson(url, io, 'text');
 const wikiUrl = (host, params) => `https://${host}/w/api.php?${new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', ...params })}`;
 const pageUrl = (host, title) => `https://${host}/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`;
 const source = (id, url, title) => ({ name: SOURCES[id].name, license: SOURCES[id].license, url, title: title || '' });
@@ -318,6 +325,8 @@ function earlierFilm(messages, text, t) {
 const canli = require('./canli')({ norm, topicOf, overlaps, getJson, source, pageUrl, wikiUrl, num, NO_LOOKUP });
 // Bedava oyunlar, yol, İstanbul, depremler (bkz. canli-gunluk.js)
 const gunluk = require('./canli-gunluk')({ norm, getJson, source, num, dayText, findCity, NO_LOOKUP, CITIES });
+// Yakındaki yerler, kripto, alan adı yaşı, elektrik ve karbon (bkz. canli-dunya.js)
+const dunya = require('./canli-dunya')({ norm, getJson, getText, source, num, dayText, findPlace, findCountry, uzaklik: gunluk.uzaklik, NO_LOOKUP });
 const plan = (src, kind, query, extra = {}) => ({ source: src, sourceName: SOURCES[src].name, kind, query, ...extra });
 const ASK_CITY = 'Hangi şehir için bakayım? Şehrin adını yazman yeterli. 🌤️';
 const FORCED = /\b(internet(ten|te|e)|vikipedi\w*|wikipedia\w*|google\w*) .{0,60}\b(bak|ara|arastir|bul|ogren)\w*|\b(bak|ara|arastir|bul)\w* .{0,20}\binternet(ten|te)/;
@@ -358,7 +367,9 @@ function planLookup(messages) {
     return city ? cityPlan(text, city) : { ask: ASK_CITY };
   }
 
-  // Döviz ve altın
+  // Kripto (bitcoin hariç), döviz ve altın
+  const cn = dunya.coinPlan(text, t);
+  if (cn) return plan(...cn);
   const cur = findCurrencies(t);
   if (cur.some((c) => c.code !== 'TRY') && /\b(kac|ne kadar|kuru|fiyati?|eder|kacti|kacta)\b/.test(t)
     && !/\b(ise|olursa|olsa|olsaydi|varsay|yukselecek|dusecek|olacak|olur|hangi ulke|yilinda|eskiden|ceyrek|yarim|cumhuriyet|bilezik|ayar|harcad\w*|klasman\w*|madalya\w*|lig\w*|seviye\w*|kupa\w*|top|plak|rozet\w*|rutbe\w*|kodlama|usaco|var|vardi|kaldi|kalir|aldi|alirsa|verdi|toplam)\b/.test(t)
@@ -385,6 +396,10 @@ function planLookup(messages) {
     return plan(...gn);
   }
 
+  // Alan adı, elektrik ve karbon, bir yerdeki müze ve hastaneler
+  const dn = dunya.planla(text, t);
+  if (dn) return plan(...dn);
+
   // Yazılım paketleri
   let m = /([A-Za-z0-9@][\w@/.-]*)['’]?\w* (?:paketinin|paketi|kütüphanesinin|kütüphanesi|modülünün|modülü)?\s*(?:en )?(?:son|güncel|yeni) (?:sürüm|versiyon)/i.exec(text);
   if (m && /\b(paket|kutuphane|modul|npm|pip|pypi|python|javascript|node)/.test(t)) {
@@ -397,7 +412,7 @@ function planLookup(messages) {
     [/\bnufus/, 'SP.POP.TOTL', 'nüfus', (v) => `${num(v, 0)} kişi`], [/\benflasyon/, 'FP.CPI.TOTL.ZG', 'yıllık enflasyon', (v) => `%${num(v, 1)}`],
     [/kisi basi(na)? .{0,15}(gelir|gsyh|milli)/, 'NY.GDP.PCAP.CD', 'kişi başına düşen gelir', (v) => `${num(v, 0)} ABD doları`],
     [/ortalama (yasam|omur)|yasam suresi/, 'SP.DYN.LE00.IN', 'ortalama yaşam süresi', (v) => `${num(v, 1)} yıl`], [/yuz ?olcumu/, 'AG.SRF.TOTL.K2', 'yüz ölçümü', (v) => `${num(v, 0)} km²`],
-    [/\bissizlik/, 'SL.UEM.TOTL.ZS', 'işsizlik oranı', (v) => `%${num(v, 1)}`],
+    [/\bissizlik/, 'SL.UEM.TOTL.ZS', 'işsizlik oranı', (v) => `%${num(v, 1)}`], [/\borman\w* (oran|pay|alan)\w*|\byuzde kaci orman/, 'AG.LND.FRST.ZS', 'ormanların ülke yüzölçümündeki payı', (v) => `%${num(v, 1)}`],
   ];
   const stat = STATS.find(([re]) => re.test(t));
   if (stat && !/\bnedir$|\bne demek|\bneden\b|\bnasil\b|\b(1\d|20)\d\d\b|\ben (kalabalik|buyuk|cok|az|kucuk|yuksek|yogun|fazla|seyrek|dusuk)/.test(t.replace(/(nufusu|enflasyonu|orani|geliri|olcumu|suresi) nedir$/, ''))) {
@@ -502,6 +517,7 @@ const RUN = {
   ...canli.RUN,
   dizi: (p, io) => canli.RUN.dizi(p, io, RUN.viki),
   ...gunluk.RUN,
+  ...dunya.RUN,
   deprem: (p, io) => gunluk.RUN.deprem(p, io, RUN.depremUsgs),
 
   async kur(p, io) {
@@ -899,7 +915,7 @@ async function runLookup(p, { fetch = globalThis.fetch, signal, retryMs = 1500 }
 // İnternete bakılamadığında (kapalı, izin yok, bağlantı yok) ne olacak?
 // Her gün değişen bilgiyi model bilemez ("1 euro = 9,54 TL" diye uyduruyordu) → sabit cevap.
 // Diğer bilgi sorularını model cevaplar, altına yanılabileceği yazılır.
-const LIVE = { kur: 'Güncel kurları', hava: 'Hava durumunu', gunes: 'Gün doğumu ve batımı saatlerini', deprem: 'Son depremleri', paket: 'Paketlerin son sürümünü', puan: 'Güncel puan durumunu', dizi: 'Dizilerin bölüm ve yayın tarihlerini', yer: 'Bu yerin adresini', urun: 'Bu ürünün besin değerlerini', oyun: 'Şu an hangi oyunların bedava olduğunu', yol: 'İki yer arasındaki yolu', otopark: 'Otoparklardaki boş yerleri', trafik: 'Trafiğin şu anki durumunu' };
+const LIVE = { kur: 'Güncel kurları', hava: 'Hava durumunu', gunes: 'Gün doğumu ve batımı saatlerini', deprem: 'Son depremleri', paket: 'Paketlerin son sürümünü', puan: 'Güncel puan durumunu', dizi: 'Dizilerin bölüm ve yayın tarihlerini', yer: 'Bu yerin adresini', urun: 'Bu ürünün besin değerlerini', oyun: 'Şu an hangi oyunların bedava olduğunu', yol: 'İki yer arasındaki yolu', otopark: 'Otoparklardaki boş yerleri', trafik: 'Trafiğin şu anki durumunu', yakin: 'Bir yerdeki müze, hastane gibi yerleri', coin: 'Kripto para fiyatlarını', alan: 'Bir sitenin adresinin ne zaman alındığını', cevre: 'Ülkelerin güncel elektrik ve karbon verilerini' };
 // Kullanıcı internete izin vermediyse ya da internet kapalıysa: model kendi hafızasından cevaplar (bkz. main.js MEMORY_NOTE)
 const OFFLINE_NOTE = '⚠️ Bunu kendi hafızamdan yazdım (internete bakılmadı), yanlış olabilir. Önemli bilgileri güvenilir bir kaynaktan kontrol et.';
 const FILM_NOT_FOUND = 'Vikipedi\'de bu film ya da dizi hakkında net bir sayfa bulamadım, konusunu ya da oyuncularını uydurmak da istemiyorum. Adını tam yazarsan (örneğin "Avengers: Doomsday") tekrar bakarım.';
@@ -916,7 +932,7 @@ function offlineReply(plan, { off = false, error = '' } = {}) {
     : off ? 'İstersen yukarıdaki "İnternet" düğmesinden izin ver, sonra tekrar sor.'
       : 'Fikrin değişirse tekrar sor, "Bu sefer bak" düğmesine bas.';
   // Bakılamadıysa hiç olmazsa kullanıcı kendisi bakabilsin: altta arama düğmesi çıkar (bkz. main.js)
-  const dugme = kind === 'yer' ? { harita: plan.query } : kind === 'yol' ? { harita: `${plan.a[0]} ${plan.b[0]} yol tarifi` } : kind === 'otopark' ? { harita: `${plan.ilce} otopark`.trim() } : kind === 'trafik' ? { harita: 'İstanbul trafik' } : ['puan', 'dizi', 'urun', 'oyun', 'deprem'].includes(kind) ? { ara: true } : {};
+  const dugme = kind === 'yer' ? { harita: plan.query } : kind === 'yol' ? { harita: `${plan.a[0]} ${plan.b[0]} yol tarifi` } : kind === 'otopark' ? { harita: `${plan.ilce} otopark`.trim() } : kind === 'trafik' ? { harita: 'İstanbul trafik' } : kind === 'yakin' ? { harita: `${plan.sehir[0]} ${plan.ad}` } : ['puan', 'dizi', 'urun', 'oyun', 'deprem', 'coin', 'cevre'].includes(kind) ? { ara: true } : {};
   return { text: `${what} internete bakmadan bilemem, uydurmak da istemiyorum. ${how}`, ...dugme };
 }
 

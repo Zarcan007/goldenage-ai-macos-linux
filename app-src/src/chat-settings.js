@@ -196,7 +196,7 @@ function buildRequest(messages, { web, mode, model, voice } = {}) {
   // Uygulamanın özellikleri sorulunca model "paketim yok", "Vikipedi'ye bakamam", "İngilizcem temel düzeyde" diyordu (2026-12-22)
   if (!english && !web && last?.role === 'user') {
     const n = norm(last.content);
-    if (/\b(bilgi|turkiye|oyun|tarih|bilim|finans|sinema|kendi) paket\w*|\bpaketin(e|den|i|de)?\b|\b(vikipedi|wikipedi|internet|google)\w*.{0,25}\b(bak|ara|gir|baglan|cik)\w*/.test(n)) system += `\n${ABILITY_HINT}`;
+    if (/\b(bilgi|turkiye|oyun|tarih|bilim|finans|sinema|ulke\w*|ulasim|yapilar|mimari|kendi) paket\w*|\bpaketin(e|den|i|de)?\b|\b(vikipedi|wikipedi|internet|google)\w*.{0,25}\b(bak|ara|gir|baglan|cik)\w*/.test(n)) system += `\n${ABILITY_HINT}`;
     if (/\bingilizce\w*\b/.test(n) && /\w(iyorsun|uyorsun|iyo|uyo|misin|musun|mi sin|mu sun|bilirsin|konussam|konussana)\b/.test(n)) system += `\n${ENGLISH_HINT}`;
   }
   // Sesli konuşma: model "metin tabanlıyım, sesli konuşamam" diyordu; bozuk yazılan kelimeleri de düz anlıyordu (2026-12-22)
@@ -253,7 +253,7 @@ function isLooping(text) {
 const IDENTITY_Q = /kimsin|nesin|ad[ıi]n ne|ismin ne|seni kim|kim yapt|kendini tan[ıi]t|hangi (yapay zek|model)|chatgpt|gemini|who are you|what are you|your name|introduce yourself/i;
 // İçinde emir cümlesi yok: model bunu kopyalasa bile kullanıcıya talimat görünmez
 const IDENTITY_HINT = 'Kendinle ilgili bilgiler: Ben Golden Age AI. Beni Golden Age Interactive geliştirdi. Bu bilgisayarda, açık kaynaklı Qwen3 modeliyle çalışıyorum.';
-const ABILITY_HINT = 'Uygulamanın özellikleri (bunları inkâr etme): İçinde internetsiz çalışan bilgi paketleri var: Türkiye, bilim, uzay, hayvanlar ve bitkiler, sağlık, ülke tarihleri, oyunlar, sinema, finans gibi. Kullanıcı izin verirse Vikipedi, hava durumu ve döviz kuru kaynaklarına bakılır. Bakılması için sorunun açıkça yazılması yeterli; kullanıcıdan hangi soruya bakmanı istediğini sor.';
+const ABILITY_HINT = 'Uygulamanın özellikleri (bunları inkâr etme): İçinde internetsiz çalışan bilgi paketleri var: Türkiye, bilim, uzay, hayvanlar ve bitkiler, sağlık, dünya ülkeleri, ünlü yapılar, taşıtlar, oyunlar, sinema, finans gibi. Kullanıcı izin verirse Vikipedi, hava durumu ve döviz kuru kaynaklarına bakılır. Bakılması için sorunun açıkça yazılması yeterli; kullanıcıdan hangi soruya bakmanı istediğini sor.';
 const ENGLISH_HINT = 'İngilizceyi akıcı konuşursun, seviyeni küçümseme. Konuşman istenirse cevaba 2-3 İngilizce cümle ekle. Kullanıcı isterse İngilizce yazarak ya da söyleyerek devam edebilir.';
 const IDENTITY_HINT_EN = 'Answer in English. About you: I am Golden Age AI, made by Golden Age Interactive. I run on this computer with the open-source Qwen3 model.';
 // Türkçe harf yoksa ve sık İngilizce kelimeler varsa İngilizce say

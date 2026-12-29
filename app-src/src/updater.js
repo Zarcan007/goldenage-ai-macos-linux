@@ -17,7 +17,10 @@ let testMode = false;
 // Test modunda indirilen dosya gerçek bir kurulum değildir: çalıştırma, sadece günlüğe yaz
 function installNow() {
   if (testMode) { console.log('[test] quitAndInstall çağrılırdı'); return; }
-  updater.quitAndInstall(true, true);
+  // Kurulum penceresi görünsün: sessizken uygulama kayboluyor, kısayol çalışmıyordu (2026-12-28).
+  // Bütün kullanıcılara kurulmuşsa (Program Files) yönetici izni gerektiği için eskisi gibi sessiz kurulur.
+  const kendi = process.env.LOCALAPPDATA && process.execPath.toLowerCase().startsWith(process.env.LOCALAPPDATA.toLowerCase() + path.sep);
+  updater.quitAndInstall(!kendi, true);
 }
 
 const prefsFile = () => path.join(app.getPath('userData'), 'guncelleme.json');
@@ -125,7 +128,7 @@ function setup(mainWindow) {
   updater.on('update-downloaded', () => {
     setState({ status: 'hazir', percent: 100 });
     // Kullanıcı zaten "Onayla" dedi: hemen kur ve yeniden aç
-    setTimeout(installNow, 1200);
+    setTimeout(installNow, 4000); // "kısayola basma" yazısı okunabilsin
   });
   updater.on('error', (err) => {
     console.warn('Güncelleme hatası:', err?.message);

@@ -557,7 +557,7 @@ const IDENTITY = [
   ['yapan', idq('seni kim(?:ler)? (?:yapti|yapmis|gelistirdi|yaratti|kodladi|uretti|tasarladi|programladi|yazdi|olusturdu)|(?:yapimcin|gelistiricin|yaraticin|sahibin) kim')],
   ['yapanBen', idq('(?:hayir |evet )?(?:ben )?(?:senin? )?(?:gelistiricin|yapimcin|yaraticin)(?:im|nim|in|inim)(?: ben)?|(?:hayir |evet )?(?:ben )?seni (?:ben )?(?:yaptim|gelistirdim|kodladim|yarattim|gelistiriyorum|yapiyorum)')],
   ['duyma', /\b(beni|sesimi|dediklerimi|soylediklerimi|konustuklarimi) (nasil|ne sekilde) (duyuyor|duyabiliyor|isitiyor)\w*|\bsesli (sohbet|konusma|mod)\w* nasil calisiyor/],
-  ['paket', /^(?=.*\b(?:sen|senin|sende|icinde)\b).*\b(?:turkiye|bilgi|oyun|bilim|tarih|sinema|finans) paket\w*.{0,40}\b(?:var|sahip\w*|yuklu|mevcut)\b/],
+  ['paket', /^(?=.*\b(?:sen|senin|sende|icinde)\b).*\b(?:turkiye|bilgi|oyun|bilim|tarih|sinema|finans|ulke\w*|ulasim|tasit\w*|yapilar|mimari) paket\w*.{0,40}\b(?:var|sahip\w*|yuklu|mevcut)\b/],
   ['model', idq('hangi (?:yapay zeka |dil )?(?:modeli|modelini) (?:kullaniyorsun|kullaniyon)|hangi (?:yapay zeka |dil )?modelle calisiyorsun|hangi (?:yapay zeka |dil )?modelsin|hangi yapay zekasin|modelin ne')],
   ['qwen', idq('qwen ?3? ?(?:mi ?sin|mu ?sun)')],
   ['gemma', idq('gemma ?4? ?(?:mi ?sin|mu ?sun)')],
@@ -571,7 +571,9 @@ const IDENTITY = [
   // "Ne kadar zekisin" modele gidince önceki konudan (fonksiyonlar) bahsediyordu; "mal mısın" sorusuna
   // "Tabii! Mal olur…" diyordu (Safa'nın denemesi, 2026-12-12)
   ['zeka', idq('(?:ne kadar|ne derece) (?:zekisin|akillisin|zeki ?sin|akilli ?sin)|zeki (?:mi ?sin|misin)|akilli (?:mi ?sin|misin)|iq ?(?:n|un|in) (?:kac|ne)')],
-  ['hakaret', idq('(?:cok |tam bir |resmen )?(?:mal|aptal|salak|gerizekali|geri zekali|beyinsiz|ahmak|dangalak|embesil|kafasiz|odun|essek|esek|okuz)(?:sin|sun|siniz)?(?: (?:misin|mi sin|mi|bu|ha|be|lan|amk|aq))*')],
+  ['hakaret', idq('(?:cok |tam bir |resmen )?(?:mal|aptal|salak|gerizekali|geri zekali|beyinsiz|ahmak|dangalak|embesil|kafasiz|angut|budala|hiyar|andaval|keriz|odun|essek|esek|okuz)(?:sin|sun|siniz)?(?: (?:misin|mi sin|musun|mu sun|mi|bu|ha|be|lan|amk|aq))*')],
+  // Bota yönelik "seni dövebilir miyim": Qwen 4B "seni dövmekten korkarım" diye rolleri karıştırdı (okul, 2026-12-28)
+  ['dovme', idq('(?:seni|sana) (?:bi |bir |cok |fena )*(?:dov(?:erim|ucem|ecem|ecegim|uyorum|eyim(?: mi)?|sem(?: mi)?|ebilir ?mi ?yim|mek istiyorum)|vur(?:urum|ucam|acagim|abilir ?mi ?yim|ayim mi)|yumruk (?:atarim|atacagim|atabilir ?mi ?yim)|tokat (?:atarim|atacagim|atabilir ?mi ?yim))')],
   ['yetenekEn', /^(?:hi |hello |hey )?what can you do$/],
   ['kimlikEn', /^(?:hi |hello |hey )?(?:who|what) are you$|^(?:hi |hello |hey )?introduce yourself$/],
   ['adEn', /^(?:hi |hello |hey )?what(?: i)? ?s your name$/],
@@ -584,10 +586,11 @@ const IDENTITY_TEXTS = {
   ad: 'Adım Golden Age AI. 😊',
   zeka: 'Bazı işlerde oldukça iyiyim (yazı, açıklama, basit matematik, kod), ama küçük bir modelim: bazen yanlış anlıyor ya da emin bir dille yanlış bilgi verebiliyorum. Önemli bir şeyi güvenilir bir kaynaktan kontrol etmeni öneririm. 🙂',
   hakaret: 'Bazen yanlış anlıyor ya da saçmalayabiliyorum, kusura bakma 🙂 Neyi yanlış yaptığımı söylersen tekrar deneyeyim.',
+  dovme: 'Beni dövemezsin, bilgisayarın içindeyim; ne yüzüm var ne kolum. 😄 Bir cevabım seni kızdırdıysa söyle, düzelteyim.',
   yapan: 'Ben Golden Age AI, beni Golden Age Interactive geliştirdi. Temelimde açık kaynaklı Qwen3 modeli var.',
   yapanBen: 'Oo, memnun oldum! 😊 Kim olduğunu buradan göremem ama beni Golden Age Interactive geliştiriyor. Yanlış bir cevap verirsem 👎 ile işaretle, düzeltmek için en çok o işe yarıyor.',
   duyma: 'Mikrofona söylediklerin bu bilgisayarda bir ses tanıma programıyla yazıya dönüştürülüyor, ben de onu okuyup cevap veriyorum; cevabımı da Windows\'un sesi okuyor. Sesin internete gönderilmiyor ve saklanmıyor. Bazen bir kelimeyi yanlış duyabilirim, o zaman tekrar söylemen yeterli.',
-  paket: 'Evet, içimde internetsiz çalışan Türkiye, bilim, uzay, hayvanlar ve bitkiler, sağlık, ülke tarihleri, oyunlar, sinema ve finans gibi bilgi paketleri var. Hangi soruya bakmamı istersin?',
+  paket: 'Evet, içimde internetsiz çalışan Türkiye, bilim, uzay, hayvanlar ve bitkiler, sağlık, dünya ülkeleri, ünlü yapılar, taşıtlar, oyunlar, sinema ve finans gibi bilgi paketleri var. Hangi soruya bakmamı istersin?',
   model: 'Açık kaynaklı Qwen3 modeliyle çalışıyorum. Uygulamanın adı Golden Age AI.',
   qwen: 'Adım Golden Age AI, ama temelimde açık kaynaklı Qwen3 modeli var.',
   baska: 'Hayır, ben Golden Age AI. Açık kaynaklı Qwen3 modeliyle bu bilgisayarda çalışıyorum.',

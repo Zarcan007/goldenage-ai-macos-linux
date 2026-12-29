@@ -112,6 +112,9 @@ const getHardware = () => (hardware ||= detectHardware(app.getPath('userData')))
 // Devam eden sohbet istekleri (durdurma düğmesi için)
 const activeRequests = new Map();
 
+// Test modu: pencere hiç görünmez, odağı almaz (testler kullanıcının önüne pencere açmasın)
+const ARKA = process.env.GAAI_ARKA === '1';
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1100,
@@ -120,7 +123,9 @@ function createWindow() {
     minHeight: 500,
     title: 'Golden Age AI',
     backgroundColor: '#111113',
+    show: !ARKA,
     webPreferences: {
+      ...(ARKA && { backgroundThrottling: false }),
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true, // arayüz, Node.js'e doğrudan erişemez
       nodeIntegration: false,
@@ -432,7 +437,7 @@ ipcMain.handle('ai:chat', async (event, { requestId, model, messages, force = ''
     }
   } catch (err) {
     if (controller.signal.aborted) send('chat:done', { stopped: true });
-    else hataYaz('sohbet', err), send('chat:error', { message: err.message });
+    else hataYaz('sohbet', err), send('chat:error', { message: err.oneri ? `Model açılamadı. ${err.oneri}` : err.message });
   } finally {
     activeRequests.delete(requestId);
   }
@@ -449,7 +454,7 @@ ipcMain.handle('ai:warmup', async (_e, model) => {
     return { ok: true };
   } catch (err) {
     hataYaz('model açma', err);
-    return { ok: false, message: err.message };
+    return { ok: false, message: err.message, oneri: err.oneri || '' };
   }
 });
 
@@ -1044,7 +1049,19 @@ ipcMain.handle('chats:delete', (_e, id) => inTurn(async () => {
     `${new Date().toISOString()} sohbet silindi: ${id}\n`, 'utf8');
 }));
 
-app.whenReady().then(() => { setupUpdater(createWindow()); purgeOldTrash().then(purgeOrphanDocs).catch(() => {}); });
+// Kısayola ikinci kez basınca ikinci kopya açılmasın (iki model birden belleği doldurur): açık pencere öne gelsin.
+// Kilit veri klasörüne göredir; ayrı profille açılan test kopyası etkilenmez.
+if (!app.requestSingleInstanceLock()) app.exit(0);
+else {
+  app.on('second-instance', () => {
+    const win = BrowserWindow.getAllWindows()[0];
+    if (!win || ARKA) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+  app.whenReady().then(() => { setupUpdater(createWindow()); purgeOldTrash().then(purgeOrphanDocs).catch(() => {}); });
+}
 app.on('window-all-closed', () => app.quit());
 
 // Uygulama kapanırken motoru kapat: kullanıcının RAM'i boşuna dolu kalmasın

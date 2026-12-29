@@ -1096,7 +1096,7 @@ async function warmup(model) {
   if (r && !r.ok) {
     warming = null; // bir dahaki seçimde tekrar denensin
     acilamayan = model;
-    kilitBitir('Model açılamadı. Başka programları kapatıp yeniden deneyebilir ya da daha küçük bir model seçebilirsin.');
+    kilitBitir(`Model açılamadı. ${r.oneri || 'Başka programları kapatıp yeniden deneyebilir ya da daha küçük bir model seçebilirsin.'}`);
     statusEl.textContent = 'Model açılamadı';
     statusEl.title = r.message;
     statusEl.className = 'status bad';

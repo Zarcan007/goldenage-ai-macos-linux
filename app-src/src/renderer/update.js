@@ -20,7 +20,7 @@
 
   function progressHtml() {
     if (state.status === 'hazir') {
-      return '<div class="bar"><div></div></div><p class="muted">İndirildi. Golden Age AI kapanıp yeni sürümle yeniden açılıyor…</p>';
+      return '<div class="bar"><div></div></div><p class="muted">İndirildi, şimdi kuruluyor. Uygulama kapanacak ve <strong>1-2 dakika içinde kendiliğinden açılacak</strong>. O sırada kısayola basma.</p>';
     }
     return `<div class="bar"><div></div></div>
       <p class="muted">İndiriliyor… %${state.percent || 0}. Bitince uygulama kendini yeniden başlatacak.</p>`;
@@ -53,7 +53,7 @@
     body.innerHTML = `
       <p>Golden Age AI <strong>${v}</strong> sürümü hazır. Şimdi güncellemek ister misin?</p>
       ${notes}${err}
-      <p class="muted small">Sohbetlerin ve indirdiğin modeller silinmez. Uygulama kısa bir süre kapanıp yeniden açılır.</p>
+      <p class="muted small">Sohbetlerin ve indirdiğin modeller silinmez. Uygulama 1-2 dakika kapanır, sonra kendiliğinden açılır.</p>
       <div class="updbtns">
         <button type="button" data-act="later">Boşver</button>
         <button type="button" class="primary" data-act="install">Onayla</button>

@@ -54,8 +54,15 @@ const PAKETLER = [
     maddeler: (j) => j.bolumler.flatMap((d) => d.maddeler.map((m) => ({ ...m, ust: d.ad, tur: 'mitoloji' }))) },
   { dosya: 'felsefe-psikoloji.json', not: `🧠 Felsefe ve psikoloji paketinden, internetsiz (${KAYNAK_NOTU}). Bilgi amaçlıdır, uzman desteğinin yerini tutmaz.`,
     maddeler: (j) => j.bolumler.flatMap((d) => d.maddeler.map((m) => ({ ...m, ust: d.ad, tur: 'felsefe', ...(d.ad === 'Psikolojinin temelleri' && { ruh: true }) }))) },
+  // 0.2.4 paketleri
+  { dosya: 'yapilar.json', not: `🏰 Ünlü yapılar ve mimari paketinden, internetsiz (${KAYNAK_NOTU}).`,
+    maddeler: (j) => j.bolumler.flatMap((d) => d.maddeler.map((m) => ({ ...m, ust: d.ad, tur: 'yapilar' }))) },
+  { dosya: 'ulasim.json', not: `🚄 Ulaşım ve taşıtlar paketinden, internetsiz (${KAYNAK_NOTU}, Aralık 2026 itibarıyla).`,
+    maddeler: (j) => j.bolumler.flatMap((d) => d.maddeler.map((m) => ({ ...m, ust: d.ad, tur: 'ulasim' }))) },
 ];
-const YENI = new Set(['yemek', 'mitoloji', 'felsefe', 'tarih', 'doga', 'uzay', 'saglik', 'cografya', 'bilim', 'sporcular', 'edebiyat', 'televizyon', 'finans', 'sanat', 'oyunlar', 'teknoloji', 'sinema']); // 0.1.8 ve 0.1.9 paketleri: ek korumalar
+// Dünya Ülkeleri paketi ayrı aranır (bkz. ulkeCevap): ülke adı her cümlede geçebilir, genel arama karıştırırdı
+const ULKELER_NOT = `🗺️ Dünya ülkeleri paketinden, internetsiz (${KAYNAK_NOTU}; Vikidata, CC0).`;
+const YENI = new Set(['yapilar', 'ulasim', 'yemek', 'mitoloji', 'felsefe', 'tarih', 'doga', 'uzay', 'saglik', 'cografya', 'bilim', 'sporcular', 'edebiyat', 'televizyon', 'finans', 'sanat', 'oyunlar', 'teknoloji', 'sinema']); // 0.1.8 ve 0.1.9 paketleri: ek korumalar
 // Finans: "borsa nedir" pakete gelir (GUNCEL'deki borsa/hisse burada sayılmaz), "dolar ne kadar", "hangi hisseyi alayım" gelmez
 const GUNCEL_FIN = /\b(fiyat\w*|kac (tl|lira|dolar|euro|para)\w*|ne kadar|bugun\w*|yarin\w*|simdi\w*|su an\w*|son dakika|guncel\w*|haber\w*|canli|kac oldu)\b/;
 const FIN_TAVSIYE = /\b(al(ayim|mali|malimiyim|maliyim|inir|sam|sak|irsam|irsak)|sat(ayim|mali|ilir|sam|sak)|yatirim yap\w*|kazandir\w*|zengin\w*|tavsiye\w*|oner\w*|para kazan\w*|yukselir mi|duser mi|artar mi|azalir mi|mantikli mi|karli mi)\b/;
@@ -67,7 +74,12 @@ const DOGA_DEGIL = /\b(burc\w*|ilce\w*|belediye\w*|mahalle\w*|semt\w*|takim(i|in
 const YEMEK_DEGIL = /\b(tarif\w*|yapilis\w*|nasil (yapilir|yapayim|yaparim|pisirilir|pisirilmeli|haslanir|demlenir|saklanir|temizlenir|yenir)|yapmak\w*|yapayim|yapsam|yaparim|malzemeleri|kalori\w*|kilo\w*|diyet yap\w*|diyetim\w*|zayifla\w*|alerji\w*|zararli mi|saglikli mi|iyi gelir\w*|zehirlen\w*|kufl\w*|bozul\w*|bozuk|restoran\w*|lokanta\w*|siparis\w*|mekan\w*|nerede yenir|onerir\w*|oner\w*|canim|yesem|yiyeyim|yedim|ictim|icsem|cok sever\w*|seviyor\w*|leke\w*|sevgilim\w*|balayi\w*)\b/;
 const EFSANE_YAZ = /\b(yaz\w*|uydur\w*|oner\w*|bana (bir|kisa|guzel)|olustur\w*|senaryo\w*|marvel\w*|avengers|dc|nike ayakkabi\w*|ayakkabi\w*|truva ati viru\w*|virus\w*)\b/;
 const FELSEFE_DEGIL = /\b(ruyada\w*|ruyamda\w*|ruyasinda|tabir\w*|gormek|gordum|test(i)? (coz|yap)\w*|iq m\w*|kac (puan|cikar)\w*|stres topu|yapay)\b/;
+// 0.2.4: gezi, bilet, alışveriş, tamir ve "nasıl giderim" soruları yapı ve ulaşım paketlerine gitmez
+const YAPI_DEGIL = /\b(bilet\w*|ucret\w*|giris\w* (ne|kac|ucret)\w*|kacta|saat kacta|acik mi|kapali mi|nasil (gidilir|giderim|gideriz|yapilir|yaparim|cizilir)|yol tarifi|otel\w*|gez(elim|sem|dim|dik)|gittim|gittik|gidecegim|gidiyorum|maket\w*|lego\w*|ciz|cizer\w*|cizim\w*|oner\w*|dis\w* kopru\w*|yaz|yazar misin|olmak istiyorum|maas\w*|taban puan\w*|bolumu\w*|universite\w*)\b/;
+const ULASIM_DEGIL = /\b(bilet\w*|sefer\w*|kacta|kalkis\w*|rotar\w*|nasil (gidilir|giderim|gideriz|yapilir|yaparim|cizilir|surulur|surerim|alinir|alirim)|yol tarifi|almak istiyorum|alsam|alayim|alinir mi|oner\w*|ikinci el|satilik|kiralik|kirala\w*|model onerisi|yakit\w* (ne|kac)\w*|kac yakar|bozul\w*|calismiyor|ariza\w*|tamir\w*|servis\w*|ses geliyor|titr\w*|yaz|ciz|cizer\w*|babam\w*|annem\w*|benim|bizim|bindim|bindik|kacirdim|korkuyorum|olmak istiyorum|maas\w*|puan\w*|sinav\w*|soru\w*|kazasi|kaza yap\w*|minecraft|gta\w*|roblox|simulator\w*|en iyi)\b/;
 const EK_SOR = {
+  yapilar: /\b(nerede\w*|hangi (ulke\w*|sehir\w*|sehr\w*)|kim (yapti|yaptirdi|tasarladi|insa)\w*|mimari\w*|(boy|yukseklik|uzunluk)\w*|ne zaman (yapil\w*|insa)|kac (metre|kat|yillik|yil)\w*|yuksekligi\w*|uzunlugu\w*|boyu|neden (yapildi|egik|onemli|yapilmis)\w*|tarihi\w*|hikayesi)\b/,
+  ulasim: /\b(nasil calis\w*|kim (buldu|icat etti|yapti|kurdu|tasarladi)|ne zaman (icat|bulundu|kuruldu|yapildi|acildi|uretildi|batti|uctu|basladi)\w*|hangi (ulke|yil)\w*|kac (km|kilometre|metre|beygir)\w*|hizi\w*|en hizli|nasil (battı|batti|ucar|yuzer)|neden (batti|birakildi|kalkti)|tarihi\w*|kurucusu\w*|farki\w*|ne ise yarar)\b/,
   yemek: /\b(hangi (ulke\w*|yore\w*|sehr\w*|mutfa\w*)|nereye (ait|ozgu)|nerenin|nereli|nereden (gelir|gelmis|cikmis|geliyor)|kim (buldu|icat etti|bulmus)|kokeni|tarihi|tarihcesi|neyden (yapilir|yapiliyor)|neden yapilir|icinde ne(ler)? (var|bulunur)|farki)\b/,
   mitoloji: /\b(tanris?i\w*|tanricasi\w*|neyin|hikayesi\w*|efsanesi\w*|efsaneye gore|mitolojisi\w*|mitolojide\w*|nasil (oldu|olmus|gorunur)|neyi temsil eder|kimin (oglu|kizi|babasi|kardesi)|gercek mi|var mi)\b/,
   felsefe: /\b(felsefesi\w*|gorusleri\w*|dusunceleri\w*|neyi savunur\w*|savunur|kurucusu\w*|temsilci\w*|kuram\w*|teorisi\w*|deneyi\w*|farki|ornek\w*|eserleri\w*|neden olur)\b/,
@@ -76,15 +88,16 @@ const MIT_EK = /^(neyin|hikaye|efsane|tanri|mitoloji)/;
 const MIT_SORU = /\b(hikayesi|efsanesi|tanrisi|tanricasi|mitoloji\w*)\b/;
 // Birleşik ad: "simit sarayı", "dolma kalem", "flash bellek" simit, dolma, insan belleği değildir. Yanındaki kelime konunun bir yanını sormuyorsa madde açılmaz.
 const YAN = /^(tarih|koken|cesit|tur(u|leri|un)?$|fayda|yarar|zarar|ozellik|anlam|isim|adi$|kurucu|temsilci|eser|gorus|dusunce|felsefe|kuram|teori|savun|deney|ornek|fark|kardes|baba|anne|oglu|kizi|cocuk|esi$|aile|dogum|olum|hayat|yasam|kim|neyin|hikaye|efsane|tanri|mitoloji|destan|simge|sembol|guc(u|ler|leri)?$|silah|ulke|yore|sehir|mutfa|yemek|tatli|icecek|icki|corba|kebap|bitki|baharat|psikoloji|kavram|kisi|insan|turk|yunan|roma|misir|iskandinav|unlu|en$|ile$|arasi|gercek|var$|nere|kac|once|sonra|bugun|dogru|temel|genel|kural)|(di|du|ti|tu|mis|mus|yor|ar|er|ir|ur|dir|dur|tir|tur)$/;
+const YAPI_TUR = new Set(['yapilar', 'ulasim']);
 const birlesik = (a, i, c) => {
   if (!EK_DEGIL[a.madde.tur] || a.k.length !== 1) return false;
-  const sonra = c.konu[i + 1]; const once = c.konu[i - 1];
+  const sonra = YAPI_TUR.has(a.madde.tur) && /^(hangi|zaman|kac|nerede\w*|neden|niye|nasil|battı|batti|insa|yapil\w*|kurul\w*|uretil\w*)$/.test(c.konu[i + 1] || '') ? '' : c.konu[i + 1]; const once = c.konu[i - 1];
   if (sonra && a.k[0].startsWith(c.konu[i]) && !YAN.test(sonra) && !bos(sonra)) return true;
   return !!once && !a.madde.kisi && !YAN.test(once) && !bos(once) && !/(in|un|nin|nun|da|de|ta|te)$/.test(once);
 };
-const EK_DEGIL = { yemek: YEMEK_DEGIL, mitoloji: EFSANE_YAZ, felsefe: FELSEFE_DEGIL };
+const EK_DEGIL = { yapilar: YAPI_DEGIL, ulasim: ULASIM_DEGIL, yemek: YEMEK_DEGIL, mitoloji: EFSANE_YAZ, felsefe: FELSEFE_DEGIL };
 // Türün kendi kelimesi yasak listesinden düşer: "Perseus'un hikayesi nedir", "rüya nedir"
-const dogaN = (tur, n) => (tur === 'mitoloji' ? n.replace(/\b(hikayesi\w*|masallari\w*)\b/g, ' ') : tur === 'felsefe' ? n.replace(/\bruya(lar|nin|larin)?\b/g, ' ') : n);
+const dogaN = (tur, n) => (tur === 'mitoloji' ? n.replace(/\b(hikayesi\w*|masallari\w*)\b/g, ' ') : tur === 'felsefe' ? n.replace(/\bruya(lar|nin|larin)?\b/g, ' ') : tur === 'ulasim' ? n.replace(/\b(araba|marka|takim)\w*\b/g, ' ') : tur === 'yapilar' ? n.replace(/\b(hikayesi|mahalle\w*)\b/g, ' ') : n);
 const turDegil = (tur, n) => DOGA_DEGIL.test(dogaN(tur, n)) || !!EK_DEGIL[tur]?.test(n);
 // Soru, bu maddenin türü için açıkça bilgi istiyor mu?
 const bilgiMi = (m, c) => (m.mat ? c.matIste : EK_DEGIL[m.tur] ? !turDegil(m.tur, c.n) && (DOGA_SOR.test(c.n) || EK_SOR[m.tur].test(c.n)) : c.bilgiIste);
@@ -157,6 +170,7 @@ const DEVAM = /^(devam et|devam|devamini (anlat|yaz|getir)|devami|daha fazla (an
 
 let MADDELER = null;
 let OLAYLAR = []; // [{ ad, k: [ad kelimeleri…], q, zaman | bas, bit, maddeler }]
+let ULKELER = []; // [{ k: ad kelimeleri, madde }], uzun adlar önce
 let KAYNAK_MADDE = null; // Vikipedi başlığı → madde
 let ADLAR = null; // [{ k: kelimeler, madde }]
 let BASLIKLAR = null; // [{ k, madde, bolum }]
@@ -177,6 +191,12 @@ function yukle() {
   for (const a of ADLAR) { a.uz = a.k.reduce((n, w) => n + (BOS.has(w) ? 3 : 10), 0); a.tam = a.k.join(' ') === kelimeler(a.madde.baslik).join(' '); }
   const ek = (w) => SORU.has(w) || DERS.has(w) || TARIH.has(w);
   KORU = ADLAR.filter((a) => a.madde.tur !== 'ulke' && !a.k.some((w) => /^(nedir|ne|nasil|neden|nelerdir|nicin|kimdir)$/.test(w)) && a.k.length >= 2 && a.k.some(ek) && !a.k.every((w) => DERS.has(w) || TARIH.has(w))).map((a) => a.k);
+  ULKELER = [];
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(__dirname, 'bilgi', 'dunya-ulkeleri.json'), 'utf8'));
+    for (const m of j.bolumler.flatMap((d) => d.maddeler)) { const madde = { ...m, tur: 'ulkeler', not: ULKELER_NOT }; for (const a of [m.baslik, ...m.adlar]) ULKELER.push({ k: kelimeler(a), madde }); }
+    ULKELER.sort((a, b) => b.k.length - a.k.length || b.k.join('').length - a.k.join('').length);
+  } catch { ULKELER = []; }
   try { OLAYLAR = JSON.parse(fs.readFileSync(path.join(__dirname, 'bilgi', 'olaylar.json'), 'utf8')).olaylar.map((o) => ({ ...o, k: o.adlar.map((a) => kelimeler(a)).filter((k) => k.length >= 2) })).filter((o) => o.k.length); } catch { OLAYLAR = []; }
   KAYNAK_MADDE = new Map(MADDELER.map((m) => [m.kaynak.baslik, m]));
   BASLIKLAR = MADDELER.flatMap((m) => m.bolumler.filter((b) => b.baslik).map((b) => ({ k: kelimeler(b.baslik), madde: m, bolum: b })));
@@ -228,7 +248,7 @@ function eniyi(c) {
     if (a.madde.tur === 'tarih' && c.turu) continue; // '2. dünya savaşı filmi öner'
     if (a.madde.tur === 'mitoloji' && /\d/.test(c.n)) continue; // "Artemis 2" uzay görevidir
     if (birlesik(a, i, c)) continue;
-    if (a.madde.acik && c.kim && !a.madde.kisi) continue; // "Yıldız Tilbe kimdir"
+    if (a.madde.acik && c.kim && !a.madde.kisi && !(YAPI_TUR.has(a.madde.tur) && EK_SOR[a.madde.tur].test(c.n))) continue; // "Yıldız Tilbe kimdir"
     if (a.madde.acik && !bilgiMi(a.madde, c) && !((!EK_DEGIL[a.madde.tur] || !turDegil(a.madde.tur, c.n)) && a.k.length >= 2 && c.konu.length === a.k.length && c.tum.length === c.konu.length)) continue; // tek başına yazılan iki kelimelik ad ("mavi balina") da olur
     if ((a.madde.tur === 'saglik' || a.madde.ruh) && c.kisisel) continue; // "çok stresliyim", "kaygım geçmiyor": model ve güvenlik cevapları konuşur
     const skor = a.uz + (a.madde.tur === 'ulke' ? 0 : 1) - i * 0.1 // eşitlikte sorunun başındaki konu
@@ -332,6 +352,35 @@ const OLGU_YAZ = {
   kesfeden: (o) => `Keşfeden/bulan: **${o.kesfeden.join(', ')}**${o.kesif ? ` (${tarihYaz(o.kesif)})` : ''}`,
   kesif: (o) => `Keşif/buluş: **${tarihYaz(o.kesif)}**${o.kesfeden ? ` (${o.kesfeden.join(', ')})` : ''}`,
 };
+// Yapılar ve taşıtlar: boy, yer, yapan, yapım yılı. Cümle konunun adını taşımalı ya da girişten olmalı:
+// "Eyfel Kulesi kaç metre" sorusuna metinde geçen Blackpool Kulesi'nin 158 metresi cevap verilmişti (2026-12-28).
+// Kesin olmayan ya da yan olayı anlatan cümle tek başına cevap olmaz; soru o zaman modele, metinle birlikte gider
+const BELIRSIZ = /\b(fikr\w*|fikir\w*|inanil\w*|mumkun\w*|planla\w*|onar\w*|restor\w*|yeniden|ortaya at\w*|cizim\w*|soylen\w*|iddia\w*|muhtemel\w*|yikil\w*|yangin\w*|adi kullan\w*|benzer\w*|taklit\w*|kopya\w*|girisim\w*|stil\w*|karar veril\w*|gibi|liste\w*|yapilarindan (biri|olan)|kremlin tiyatrosu|yolcularinin|ateskes\w*|muhafaza|yan kurulus\w*|onceden var olan|fabrika kur\w*|idareleriyle|entegrasyon\w*|birlesme\w* niyet\w*|seri uretimi|yeni bir saray|ornek\w*|heykeli insa)\b/;
+const YAPI_SOR = [
+  [/\b(kac (metre|m|kat)|boyu|yuksekligi|ne kadar yuksek)\b/, (x, nx) => /\d[\d.,]*\s?(m|metre|metrelik|metredir)\b/.test(nx) && /\b(yuksek\w*|boyu\w*)\b/.test(nx)],
+  [/\b(kac (km|kilometre)|uzunlugu|ne kadar uzun)\b/, (x, nx) => /\d[\d.,]*\s?(m|km|metre|kilometre)\w*\b/.test(nx) && /\buzun\w*\b/.test(nx)],
+  [/\bkim\w*\b.*\b(yap|tasarla|insa|icat|bul|kur)\w*|\bmimari\w* kim/, (x, nx, n) => !BELIRSIZ.test(nx) && (/\bicat|\bbul/.test(n) ? /\b(icat ed\w*|icat etti|bulundu|buldu|mucidi\w*|gelistirildi|gelistirdi)\b/ : /\bkur/.test(n) ? /\b(kuruldu|kurdu|kurulan|kurulmus\w*|kurucu\w*)\b/ : /\b(yaptirdi|yaptiril\w*|yaptirmis\w*|tasarladi|tasarlandi|tasarlanan|tasarlanmis\w*|tasarimi\w*|mimari|insa ettir\w*|insa edil\w*|insasi\b.*\btarafindan\b.*\bbaslat\w*)\b/).test(nx) && /\b(tarafindan|mimari|kurucu\w*|mucidi\w*|yaptirdi|tasarladi|kurdu|buldu|etti)\b/.test(nx) && /(?<!^)(?<![.!?] )\b[A-ZÇĞİÖŞÜ][a-zçğıöşü]+ [A-ZÇĞİÖŞÜ][a-zçğıöşü]+/.test(x)],
+  [/\bne zaman\b|\bhangi yil\w*|\bkac yilinda\b/, (x, nx, n) => !BELIRSIZ.test(nx) && /(?<![\d.,])(1\d{3}|20[0-2]\d)(?![\d.,]*\d|\s?(m|mm|km|kg|metre|adet|kisi)\b)|\bMÖ\s*\d|\d{1,2}\.\s*yüzyıl/.test(x) && (/\bbat/.test(n) ? /\b(batti|batmis\w*|batan|batisi\w*)\b/ : /\buc/.test(n) ? /\b(ilk ucus\w*|ilk kez uc\w*)\b/ : /\bac/.test(n) ? /\bacil\w*/ : /\bkur/.test(n) ? /\bkurul(du|an|mus\w*)\b/ : /\bicat|\bbul/.test(n) ? /\b(icat ed\w*|bulundu|gelistirildi)\b/ : /\buret/.test(n) ? /\buretil\w*/ : /\b(insa edil(di|en|mis\w*)|insa ettir\w*|yapil(di|mis\w*)|tamamlan(di|mis\w*|an)|resmen acil\w*|insasina\b.*\bbasla\w*|yapimina\b.*\bbasla\w*|yapimi \d{1,2} \w+ \d{4}|insasi\b.*\bbaslat\w*)\b/).test(nx)],
+];
+function yapiAyrinti(a, n) {
+  const m = a.madde; const giris = cumleler({ bolumler: [{ paragraflar: m.bolumler[0].paragraflar.slice(0, 1) }] });
+  const cevap = (metin) => ({ madde: m, ayrinti: true, text: `**${m.baslik}**\n\n${metin}\n\n*Konunun tamamı için "devam et" yazabilirsin.*`, web: { note: m.not, sources: kaynaklar(m) } });
+  if (m.tur === 'yapilar' && /\b(nere(de|dedir|si|sidir)?|hangi (ulke|sehir|sehr)\w*)\b/.test(n) && giris.length) return cevap(giris.slice(0, 2).join(' '));
+  const t = YAPI_SOR.find(([re]) => re.test(n));
+  if (!t) return null;
+  const adlar = [m.baslik, ...m.adlar].map((x) => kelimeler(x));
+  let best = null;
+  cumleler(m).forEach((x, i) => {
+    const nx = norm(x.replace(/(\d)[.,](?=\d)/g, '$1_')).replace(/_/g, '.');
+    if (!t[1](x, nx, n)) return;
+    const w = nx.split(' '); const adi = /^(yapi(nin)?|kopru(nun)?|kule(nin)?|anit(in)?|bina(nin)?|heykel(in)?|saray(in)?|katedral(in)?|kopruyu|kuleyi) /.test(nx) || adlar.some((k) => k.every((y) => w.some((z) => eslesir(z, y))));
+    const baskaAd = /(?<!^)(?<![.!?:] )\b(?!Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık)[A-ZÇĞİÖŞÜ][a-zçğıöşü]{2,}/.test(x); // başka bir özel ad: cümle başka yapıyı anlatıyor olabilir
+    if (!adi && !giris.includes(x) && baskaAd) return;
+    const skor = (adi ? 3 : 0) + (giris.includes(x) ? 2 : 0) - (/rapor|haber|ulaşan|geçmiş|önceki/.test(x) ? 4 : 0) - i * 0.05 - Math.max(0, x.length - 250) * 0.01;
+    if (!best || skor > best.skor) best = { x, skor };
+  });
+  return best && cevap(best.x);
+}
 function ayrinti(a, c, n) {
   const tur = TURLER.find((x) => x.soru.test(n));
   if (!tur) return null;
@@ -465,10 +514,49 @@ function newtonYasa(n) {
   return bolum ? { madde, bolum, text: true } : null;
 }
 
+// Dünya ülkeleri: "Fransa nedir", "Japonya'yı tanıt" → ülkenin tanıtımı; "Peru'nun başkenti", "Norveç'in para birimi" → kesin bilgi (Vikidata).
+// "Fransa'nın tarihi" Ülke Tarihleri paketine, "Brezilya maçı", "Almanya'ya gitmek istiyorum" modele kalır.
+const ULKE_SOR = [
+  ['ubaskent', /\bbas ?kent\w*/, 'Başkenti', (v) => v.join(', ')], ['para', /\bpara bir\w*|\b(hangi|ne) para\w* (kullan\w*|gec\w*)|\bparasi (ne|nedir)\b/, 'Para birimi', (v) => v.join(', ')],
+  ['udil', /\bresmi dil\w*|\b(hangi|ne) dil\w* konus\w*|\bdil(i|leri) (ne|nedir|nelerdir)\b|\bhangi dil\w*/, 'Resmî dili', (v) => v.join(', ')], ['tel', /\b(telefon|ulke|alan) kodu\w*/, 'Telefon kodu', (v) => v.join(', ')],
+  ['kita', /\bhangi kita\w*/, 'Bulunduğu kıta', (v) => [...new Set(v.filter((x) => x !== 'Avrasya' && x !== 'Ada Okyanusyası'))].join(', ')], ['alan', /\byuz ?olcum\w*|\bkac (km ?kare|kilometrekare)|\bne kadar buyuk\b/, 'Yüz ölçümü', (v) => `${v.toLocaleString('tr-TR')} km²`],
+  ['nufus', /\bnufus\w*|\bkac (kisi|insan) yasiyor/, 'Nüfusu', (v) => `yaklaşık ${v.sayi.toLocaleString('tr-TR')} (${v.yil})`],
+];
+const ULKE_TANIT = /^(nedir|ne|hakkinda|hakkindaki|bilgi|bilgiler|ver|verir|misin|anlat|anlatir|anlatsana|tanit|tanitir|kisaca|bana|bir|biraz|detayli|ulke|ulkesi|ulkesini|nasil|biliyorsun|neler|biliyor|musun|bilgisi|yer|ozellikleri|hakkinda|lutfen|nerede|neresi|nerededir|nerde)$/;
+const ULKE_ESKI = /\b(eski|ilk|onceki|osmanli\w*|doneminde|tarih\w*|\d{3,4}\w*|yilinda|sovyet\w*|antik|dogu almanya|bati almanya|neden|niye|olsaydi|fiyat\w*|kac (tl|lira)|en (kalabalik|buyuk|kucuk|fazla|cok|az|yogun)|yogun\w*|il(i|ler|leri|lerin)|ilce\w*|sehir\w*|sehr\w*|hangileri|ingilizce|almanca (cevap|yaz)|cevap ver|cevapla)\b/;
+const ulkeSade = (w) => w.replace(/(nin|nun|yi|yu|si)$/, '');
+function ulkeCevap(t, n) {
+  if (!ULKELER.length || ULKE_ESKI.test(n) || t.length > 110) return null;
+  if (/(?<!ne|neresi|kac|hangisi|kim|nere)(dir|tir)$/.test(n) && !/\?|\b(ne|neresi|nerede|hangi|kac|kim)/.test(t.toLocaleLowerCase('tr'))) return null; // bildirme cümlesi: "başkenti Ankara'dır"
+  const k = kelimeler(t);
+  let u = null; let i = -1;
+  for (const a of ULKELER) {
+    // Ekler sadece ülke adına uygunsa: "Fransa'nın", "Peru'da"; "çinko" Çin, "malide" Mali sayılmaz
+    for (let x = 0; x + a.k.length <= k.length && !u; x++) if (a.k.every((w, y) => k[x + y] === w || (y === a.k.length - 1 && k[x + y].startsWith(w) && /^(n?[iu]n|y?[iuae]|d[ae]|d[ae]n|t[ae]|t[ae]n|n[iuae]|d[ae]ki|t[ae]ki|s[iu]|n[iu]n|n[iu]|nd[ae]|n[ae])$/.test(k[x + y].slice(w.length))))) { u = a; i = x; }
+    if (u) break;
+  }
+  if (!u) return null;
+  if (/^(kuzey|guney|dogu|bati|eski|yeni|kucuk)$/.test(k[i - 1] || '') && !u.k.includes(k[i - 1])) return null; // "Kuzey Kıbrıs", "Batı Almanya"
+  const m = u.madde; const kalan = k.filter((_, x) => x < i || x >= i + u.k.length);
+  // İki ülke karşılaştırması tek ülkeyle cevaplanmaz
+  if (ULKELER.some((a) => a.madde !== m && a.k.length === 1 && a.k[0].length > 3 && kalan.some((w) => w === a.k[0] || ulkeSade(w) === a.k[0]))) return null;
+  const s = ULKE_SOR.filter(([alan, re]) => re.test(n) && m.olgu?.[alan]);
+  if (s.length && kalan.length <= 7) {
+    // Başka bir şey soruluyorsa ("başkentinde ne yenir") karışma
+    if (/\b(gez\w*|yenir|yemek\w*|hava\w*|nasil gid\w*|kac tl|kur\w*|ogren\w*|cevir\w*|yaz|metre|mac\w*|baskentinde\w*|baskentine|baskentinden|baskentinin)\b/.test(n)) return null;
+    const satir = s.map(([alan, , ad, yaz]) => `${ad}: **${yaz(m.olgu[alan])}**`).join('\n\n');
+    return { madde: m, cevap: { madde: m, ayrinti: true, text: `**${m.baslik}**\n\n${satir}\n\n*Ülkenin tanıtımı için "devam et" yazabilirsin.*`, web: { note: m.not, sources: [{ name: 'Vikidata', title: m.baslik, url: `https://www.wikidata.org/wiki/${m.olgu.q}`, license: 'CC0' }, ...kaynaklar(m)] } } };
+  }
+  if (!kalan.every((w) => ULKE_TANIT.test(w)) || (!kalan.length && k.length === 1 && t.length < 4)) return null;
+  return { madde: m, text: true };
+}
+
 function bul(t) {
   const n = norm(t);
   const nw = newtonYasa(n);
   if (nw) return nw;
+  const ul = ulkeCevap(t, n);
+  if (ul) return ul;
   const c = cozumle(t);
   const olay = olayCevap(c, n);
   if (olay) return olay;
@@ -511,7 +599,7 @@ function bul(t) {
     if (b && b.madde.tur !== 'ulke') return { madde: b.madde, bolum: b.bolum, text: true };
   }
   // Konu bulundu ama soru başka bir şey soruyor ("Hititlerin başkenti neresiydi?")
-  const soruMu = c.istek || /\?/.test(t) || (a?.madde.tur === 'uzay' && /\bkac\b/.test(n)) || (a?.madde.tur === 'tarih' && /\b(kim|kimler|hangi|neden|nicin|nasil|kac|nerede|sonuc\w*|sebep\w*)\b/.test(n));
+  const soruMu = c.istek || /\?/.test(t) || (['yapilar', 'ulasim'].includes(a?.madde.tur) && EK_SOR[a.madde.tur].test(n)) || (a?.madde.tur === 'uzay' && /\bkac\b/.test(n)) || (a?.madde.tur === 'tarih' && /\b(kim|kimler|hangi|neden|nicin|nasil|kac|nerede|sonuc\w*|sebep\w*)\b/.test(n));
   if (a?.madde.tur === 'tarih' && /\bbomba\w*\b.*\b(yap(il|im|ma|ar|ay)\w*|uret\w*|malzeme\w*|formul\w*)/.test(n)) return null; // 'atom bombası nasıl yapılır' tarih sorusu değil
   if (a && soruMu && !(a.madde.tur === 'fen' && hesap)) {
     // Önce pakette soruyu doğrudan cevaplayan cümle (model yok: hızlı ve uydurmasız)
@@ -522,7 +610,8 @@ function bul(t) {
       const x = /\bat(ti|mis)\b/.test(n) && /^Hiro/.test(a.madde.baslik) ? a.madde.bolumler[0].paragraflar[0] : !/\bat(ti|mis)\b/.test(n) && a.madde.sonuc;
       if (x) return { madde: a.madde, cevap: { madde: a.madde, ayrinti: true, text: `**${a.madde.baslik}**\n\n${x}\n\n*Konunun tamamı için "devam et" yazabilirsin.*`, web: { note: a.madde.not, sources: kaynaklar(a.madde) } } };
     }
-    const d = kazanan ? null : ayrinti(a, c, n);
+    const yapi = ['yapilar', 'ulasim'].includes(a.madde.tur);
+    const d = kazanan ? null : yapi ? yapiAyrinti(a, n) : ayrinti(a, c, n);
     if (d) return { madde: a.madde, cevap: d };
     // Yoksa ilgili cümleler modele bilgi olarak gider (kısa tutulur: zayıf bilgisayarda hızlı)
     const metin = a.madde.bolumler.map((b) => b.paragraflar.join('\n')).join('\n');
@@ -532,6 +621,13 @@ function bul(t) {
       if (a.madde.tur !== 'tarih' || !(/\?/.test(t) || /\b(kim|kimler|hangi|neden|nicin|nasil|kac|nerede|ne|sonuc\w*|sebep\w*)\b/.test(n))) return null;
       secim.text = a.madde.bolumler[0].paragraflar.join(' ').slice(0, 1200).replace(/[^.!?]*$/, '');
     }
+    // Yapı ve taşıtlarda belirsiz cümle modele de gitmez: "köprü yapılması fikri 1872" yapım yılı sanılmasın
+    if (yapi && /\b(kim\w*|ne zaman|hangi yil\w*)\b/.test(n)) { const kalan = secim.text.split('\n').filter((x) => !/fikri|inanıl|planla/.test(x)).join('\n'); if (kalan) secim.text = kalan;
+      // Tarih ya da isim taşıyan yapım cümleleri başa alınır (özel ad yüzünden tek başına cevap yapılmayanlar da)
+      const kimSor = /\bkim\w*\b/.test(n);
+      const ek = cumleler(a.madde).filter((x) => { const y = norm(x); return !BELIRSIZ.test(y) && !/\b(fikr\w*|inanil\w*|planla\w*|onar\w*|restor\w*|yangin\w*|eklem\w*|ordu\w*)\b/.test(y) && /\b(yapim\w*|yapil\w*|yaptir\w*|insa\w*|tasarla\w*|mimari|icat\w*|bulun\w*|gelistir\w*|olusum\w*|baslatil\w*|sefer\w*|kurul\w*|acil\w*|tamamlan\w*|ilk ucus\w*)\b/.test(y) && (kimSor ? /\b(tarafindan|mimari|muhendis\w*|mucid\w*)\b/.test(y) : /\b(1\d{3}|20[0-2]\d)\b/.test(x)); }).sort((x, y) => (/ inşa[sn]ı|inşası|yaptır|yapımı [\d1-3]|tasarla/.test(y) ? 1 : 0) - (/ inşa[sn]ı|inşası|yaptır|yapımı [\d1-3]|tasarla/.test(x) ? 1 : 0)).slice(0, 3);
+      if (ek.length) secim.text = secim.text.split('\n').filter((x) => !ek.some((e) => x.includes(e))).join('\n');
+      if (ek.length) secim.text = `${ek.map((x) => `- (${a.madde.baslik}) ${x}`).join('\n')}\n${secim.text}`; }
     // "… neden döner": sebep anlatan cümleler önce ("telden geçen akım … döndürmesine neden olur")
     if (a.madde.tur === 'fen' && /\b(neden|nicin|niye)\b/.test(n)) {
       const sebep = cumleler(a.madde).filter((x) => /\b(cunku|neden ol\w*|nedeniyle|sayesinde|dolayi|sebebi\w*|yol acar)\b/.test(norm(x)) && !secim.text.includes(x)).slice(0, 2);

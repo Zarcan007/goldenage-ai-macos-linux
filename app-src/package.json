@@ -1,7 +1,7 @@
 {
   "name": "golden-age-ai",
   "productName": "Golden Age AI",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Çevrimdışı çalışan yapay zekâ asistanı",
   "author": "Golden Age Interactive",
   "main": "src/main.js",
