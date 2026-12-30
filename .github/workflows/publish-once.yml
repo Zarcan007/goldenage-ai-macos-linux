@@ -1,0 +1,30 @@
+name: Publish v0.2.4 once
+'on':
+  push:
+    branches:
+    - publish-v0.2.4
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: macos-release
+        path: release-assets
+        run-id: '52766877499'
+        github-token: ${{ github.token }}
+    - uses: actions/download-artifact@v4
+      with:
+        name: linux-release
+        path: release-assets
+        run-id: '52774867178'
+        github-token: ${{ github.token }}
+    - name: Publish installers and updater feeds
+      env:
+        VERSION: v0.2.4
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: "set -euo pipefail\nversion=\"${VERSION#v}\"\ncurl -fsSL \"https://api.github.com/repos/goldenage-interactive/goldenage-ai/releases/tags/${VERSION}\" |\n  jq -r '.body // \"Golden Age AI release\"' > release-notes.md\ncat >> release-notes.md <<'NOTES'\n\n## macOS and Linux\n\nThis release includes native macOS Apple Silicon and Linux x64 installers. The app checks this release feed for updates and asks before downloading and installing them.\n\n- macOS: DMG installer (drag Golden Age AI to Applications). The app is not notarized by Apple: if macOS blocks it, run `xattr -cr \"/Applications/Golden Age AI.app\"` in Terminal once. Image generation needs macOS 26 or later.\n- Linux: AppImage (in-app updates) and DEB (package manager); updater feed\n- AppImage users can install a desktop-menu entry with `install-appimage.sh`.\nNOTES\nassets=(\n  \"release-assets/Golden-Age-AI-macOS-arm64-${version}.dmg\"\n  \"release-assets/Golden-Age-AI-macOS-arm64-${version}.zip\"\n  \"release-assets/Golden-Age-AI-Linux-amd64-${version}.deb\"\
+        \n  \"release-assets/Golden-Age-AI-Linux-x86_64-${version}.AppImage\"\n  release-assets/latest-mac.yml\n  release-assets/latest-linux.yml\n  release-assets/*.blockmap\n  release-assets/install-appimage.sh\n  release-assets/golden-age-ai.png\n)\nif gh release view \"${VERSION}\" --repo \"$GITHUB_REPOSITORY\" >/dev/null 2>&1; then\n  gh release upload \"${VERSION}\" \"${assets[@]}\" --clobber --repo \"$GITHUB_REPOSITORY\"\n  gh release edit \"${VERSION}\" --notes-file release-notes.md --repo \"$GITHUB_REPOSITORY\"\nelse\n  gh release create \"${VERSION}\" \"${assets[@]}\" \\\n    --repo \"$GITHUB_REPOSITORY\" \\\n    --target main \\\n    --title \"Golden Age AI ${VERSION} \u2014 macOS and Linux\" \\\n    --notes-file release-notes.md\nfi\n"
