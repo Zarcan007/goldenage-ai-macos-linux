@@ -150,7 +150,7 @@ jobs:
   macos:
     needs: source
     if: needs.source.outputs.skip != 'true'
-    runs-on: macos-15
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -192,9 +192,13 @@ jobs:
           npx electron-builder --mac dmg zip --arm64 --publish never
           app="dist/mac-arm64/Golden Age AI.app"
           codesign --verify --deep --strict --verbose=2 "$app"
-          scripts/smoke-test.sh "$app/Contents/MacOS/Golden Age AI"
-          "$app/Contents/Resources/llama/cpu/llama-server" --version
-          "$app/Contents/Resources/whisper/cpu/whisper-cli" --help >/dev/null
+          # Intel makinede arm64 uygulama çalışmaz: açılış testi yerine mimari kontrolü.
+          for bin in "$app/Contents/MacOS/Golden Age AI" \
+            "$app/Contents/Resources/llama/cpu/llama-server" \
+            "$app/Contents/Resources/sd/cpu/sd-cli" \
+            "$app/Contents/Resources/whisper/cpu/whisper-cli"; do
+            lipo "$bin" -verify_arch arm64
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: macos-release

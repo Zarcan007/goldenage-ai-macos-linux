@@ -4,7 +4,7 @@ This repository builds macOS and Linux installers from each release of the upstr
 
 ## Downloads
 
-Open [Releases](https://github.com/Zarcan007/goldenage-ai-macos-linux/releases/latest) and download the files for your system:
+Open [Releases](https://github.com/goldenage-interactive/goldenage-ai-macos-linux/releases/latest) and download the files for your system:
 
 - **macOS Apple Silicon:** `Golden-Age-AI-macOS-arm64-<version>.dmg`
 - **Linux x64 (recommended):** `Golden-Age-AI-Linux-x86_64-<version>.AppImage`
